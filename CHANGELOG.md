@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Fix: the seven-segment display had no styles, so all seven segments were always drawn black. Lit segments are now green, dark segments are faded and unknown values are orange.
+
 ## 0.3.0
 
 - ALU (2 to 8 bits, eight operations, carry and zero flag), RAM (up to 16 words of 8 bits, written on the clock edge) and ROM (editable contents) as built-in blocks made of gates. Exercises 31 to 33.

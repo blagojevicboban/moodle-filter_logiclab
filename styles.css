@@ -175,6 +175,26 @@
     stroke: var(--ll-bus);
 }
 
+/* Seven-segment display: lit, dark, unknown and floating segments. */
+.logiclab-svg .logiclab-segment {
+    stroke: none;
+}
+
+.logiclab-svg .logiclab-segment.v1 {
+    fill: var(--ll-one);
+}
+
+.logiclab-svg .logiclab-segment.v0 {
+    fill: var(--ll-zero);
+    opacity: 0.2;
+}
+
+.logiclab-svg .logiclab-segment.vX,
+.logiclab-svg .logiclab-segment.vZ {
+    fill: var(--ll-unknown);
+    opacity: 0.45;
+}
+
 .logiclab-svg .logiclab-body.ic {
     stroke-width: 2;
 }
