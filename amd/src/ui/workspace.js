@@ -110,6 +110,15 @@ export class Workspace {
     }
 
     /**
+     * A copy of the circuit as it is now, for saving into a page or a question.
+     *
+     * @returns {object} logiclab-v1 circuit
+     */
+    getCircuit() {
+        return JSON.parse(JSON.stringify(this.circuit));
+    }
+
+    /**
      * Stop timers; called when the widget is removed.
      */
     destroy() {
