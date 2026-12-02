@@ -23,6 +23,7 @@
  */
 
 import {sizeOf, pinPositions, outline, iecOutline, routeWire, lane, GRID} from './geometry';
+import {routeDc, pinDirection, dcNets} from './dcroute';
 import {SEQUENTIAL} from '../engine/gates';
 import {isDcCircuit, DC_TYPES, dcProps} from '../engine/dc';
 import {t} from './strings';
@@ -269,6 +270,13 @@ export class Canvas {
         const byId = new Map(circuit.nodes.map((n) => [n.id, n]));
         const wires = svgEl('g', {'class': 'logiclab-wires'}, this.layer);
         const inputValue = new Map();
+        const nets = dcMode ? dcNets(circuit.wires) : null;
+        const taken = [];
+        const obstacles = dcMode ? circuit.nodes.filter((n) => n.type !== 'NOTE').map((n) => {
+            const {w, h} = sizeOf(n);
+            const text = n.type === 'DC_GROUND' ? 0 : 16;
+            return {id: n.id, x1: n.x, y1: n.y - text, x2: n.x + w, y2: n.y + h + text};
+        }) : [];
         circuit.wires.forEach((wire) => {
             const [fromId, fromPin] = wire.from.split(':');
             const [toId, toPin] = wire.to.split(':');
@@ -281,7 +289,14 @@ export class Canvas {
                 inputValue.set(wire.to, v);
             }
             const bottom = Math.max(from.y + sizeOf(from).h, to.y + sizeOf(to).h);
-            const d = routeWire(a, b, lane(wire.from), bottom);
+            let d;
+            if (dcMode) {
+                const da = pinDirection(pinPositions(from).dc[fromPin], sizeOf(from));
+                const db = pinDirection(pinPositions(to).dc[toPin], sizeOf(to));
+                d = routeDc({...a, ...da}, {...b, ...db}, obstacles, taken, nets.get(wire.from), [fromId, toId]);
+            } else {
+                d = routeWire(a, b, lane(wire.from), bottom);
+            }
             const selected = selection && selection.type === 'wire' && selection.id === wire.id;
             const cls = 'logiclab-wire ' + wireClass(wire, dcMode, v, dcResult);
             svgEl('path', {'d': d, 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),

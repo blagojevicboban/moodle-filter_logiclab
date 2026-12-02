@@ -365,12 +365,12 @@ const BUILDERS = {
     ], ['v1:p>r1:a', 'r1:b>r2:a', 'r2:b>v1:n', 'v1:n>gnd:gnd', 'r2:a>vm1:p', 'r2:b>vm1:n']),
     'p36_dc_parallel_kcl': () => buildDc('p36_dc_parallel_kcl', [
         {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 12}},
-        {id: 'am0', type: 'DC_AMMETER', label: 'Itot', x: 140, y: 120},
+        {id: 'am0', type: 'DC_AMMETER', label: 'Itot', x: 140, y: 40},
         {id: 'r1', type: 'DC_RESISTOR', label: 'R1', x: 260, y: 40, props: {resistance: 600}},
         {id: 'am1', type: 'DC_AMMETER', label: 'I1', x: 380, y: 40},
         {id: 'r2', type: 'DC_RESISTOR', label: 'R2', x: 260, y: 160, props: {resistance: 300}},
         {id: 'am2', type: 'DC_AMMETER', label: 'I2', x: 380, y: 160},
-        {id: 'gnd', type: 'DC_GROUND', x: 200, y: 240},
+        {id: 'gnd', type: 'DC_GROUND', x: 100, y: 220},
     ], ['v1:p>am0:p', 'am0:n>r1:a', 'am0:n>r2:a', 'r1:b>am1:p', 'r2:b>am2:p', 'am1:n>v1:n', 'am2:n>v1:n', 'v1:n>gnd:gnd']),
     'p37_dc_led_switch': () => buildDc('p37_dc_led_switch', [
         {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 5}},

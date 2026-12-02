@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- LogicLab DC mode: new wire routing. A wire leaves each pin on its own side (left, right, or up for ground), goes round the component bodies instead of through them, and avoids lying on top of or crossing wires of other nets.
+- Exercise 36 (parallel branches) has a new layout without crossing wires.
+
 ## 0.3.1
 
 - Fix: the seven-segment display had no styles, so all seven segments were always drawn black. Lit segments are now green, dark segments are faded and unknown values are orange.
