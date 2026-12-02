@@ -31,7 +31,7 @@ import {buildTable} from '../../amd/src/engine/analyzer.js';
 const rowsOf = (id) => buildTable(getPreset(id));
 
 test('all presets validate and have positions', () => {
-    assert.equal(PRESETS.length, 27);
+    assert.equal(PRESETS.length, 28);
     for (const {id} of PRESETS) {
         const c = getPreset(id);
         assert.equal(validate(c), null, id);
@@ -84,4 +84,14 @@ test('sequential presets', () => {
         steps: [{set: {s: 1}}, {set: {s: 0}}, {set: {sn: 0}}, {set: {sn: 1}}],
     }});
     assert.deepEqual(latch.steps.map((s) => Object.values(s.out).join('')), ['10XX', '10XX', '1010', '1010']);
+});
+
+test('tri-state bus preset: one driver wins, none gives Z, two different give X', () => {
+    const run = (set) => runCase({circuit: getPreset('p28_tristate_bus'), run: {
+        type: 'sequence', clock: null, outputs: ['y'], steps: [{set}],
+    }}).steps[0].out.y;
+    assert.equal(run({a: 1, ea: 1, b: 0, eb: 0}), 1);
+    assert.equal(run({a: 1, ea: 0, b: 0, eb: 1}), 0);
+    assert.equal(run({a: 1, ea: 0, b: 0, eb: 0}), 'Z');
+    assert.equal(run({a: 1, ea: 1, b: 0, eb: 1}), 'X');
 });

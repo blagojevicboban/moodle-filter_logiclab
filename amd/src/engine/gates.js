@@ -23,12 +23,14 @@
 
 /** Internal value of the unknown state; 0 and 1 are themselves. */
 export const X = 2;
+/** Internal value of high impedance (nothing drives the net); only OUTPUT, TRISTATE and JUNCTION see it, others read X. */
+export const Z = 3;
 
 export const GATES = ['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'];
 export const UNARY = ['NOT', 'BUFFER'];
 export const SEQUENTIAL = ['D_FF', 'T_FF', 'JK_FF', 'SR_LATCH'];
 /** Node types that are not counted as gates. */
-export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
+export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION'];
 /** Optional input pins read 0 when unconnected. */
 export const OPTIONAL_PINS = ['SET', 'RESET'];
 
@@ -63,6 +65,13 @@ export function pinsOf(node) {
     if (UNARY.includes(t)) {
         return {inputs: ['in0'], outputs: ['out']};
     }
+    if (t === 'TRISTATE') {
+        return {inputs: ['in', 'en'], outputs: ['out']};
+    }
+    if (t === 'JUNCTION') {
+        const n = (node.props && node.props.inputs) || 2;
+        return {inputs: Array.from({length: n}, (_, i) => 'in' + i), outputs: ['out']};
+    }
     if (SEQ_PINS[t]) {
         return {inputs: SEQ_PINS[t], outputs: ['Q', 'QN']};
     }
@@ -77,6 +86,51 @@ export function pinsOf(node) {
  */
 export function not(v) {
     return v === X ? X : 1 - v;
+}
+
+/**
+ * What a gate, flip-flop or display sees: high impedance reads as unknown.
+ *
+ * @param {number} v 0, 1, X or Z
+ * @returns {number} 0, 1 or X
+ */
+export function seen(v) {
+    return v === Z ? X : v;
+}
+
+/**
+ * Tri-state buffer: drives in when en is 1, releases the net (Z) when en is 0.
+ *
+ * @param {number} din data value
+ * @param {number} en enable value
+ * @returns {number} 0, 1, X or Z
+ */
+export function tristate(din, en) {
+    if (en === 0) {
+        return Z;
+    }
+    return en === 1 ? seen(din) : X;
+}
+
+/**
+ * Wired junction: the values that drive one net. Z drivers are ignored; no driver gives Z; unknown or
+ * disagreeing drivers give X.
+ *
+ * @param {number[]} ins driver values
+ * @returns {number} 0, 1, X or Z
+ */
+export function resolve(ins) {
+    let out = Z;
+    for (const v of ins) {
+        if (v === Z) {
+            continue;
+        }
+        if (v === X || (out !== Z && out !== v)) {
+            return X;
+        }
+        out = v;
+    }
+    return out;
 }
 
 /**

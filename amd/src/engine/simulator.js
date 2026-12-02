@@ -16,14 +16,14 @@
 /**
  * Jacobi delta simulator over a compiled circuit (docs/SEMANTICS.md sections 4 and 5).
  *
- * Values are 0, 1 and X = 2 in Int8Arrays; net 0 is a constant 0 and net 1 a constant X, used for unconnected pins.
+ * Values are 0, 1, X = 2 and Z = 3 in Int8Arrays; net 0 is a constant 0 and net 1 a constant X, used for unconnected pins.
  *
  * @module     filter_logiclab/engine/simulator
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {X, GATES, UNARY, SEQUENTIAL, OPTIONAL_PINS, pinsOf, not, gate, nextQ} from './gates';
+import {X, Z, GATES, UNARY, SEQUENTIAL, OPTIONAL_PINS, pinsOf, not, gate, nextQ, seen, tristate, resolve} from './gates';
 
 const NET_ZERO = 0;
 const NET_X = 1;
@@ -111,7 +111,7 @@ export class Simulator {
      */
     output(id) {
         const v = this.vals[this.nodes[this.byId.get(id)].ins[0]];
-        return v === X ? 'X' : v;
+        return text(v);
     }
 
     /**
@@ -124,7 +124,7 @@ export class Simulator {
     inputPin(id, pin) {
         const rec = this.nodes[this.byId.get(id)];
         const v = this.vals[rec.ins[rec.pinNames.indexOf(pin)]];
-        return v === X ? 'X' : v;
+        return text(v);
     }
 
     /**
@@ -136,7 +136,7 @@ export class Simulator {
     pin(key) {
         const net = this.outNet.get(key);
         const v = net === undefined ? X : this.vals[net];
-        return v === X ? 'X' : v;
+        return text(v);
     }
 
     /**
@@ -152,14 +152,18 @@ export class Simulator {
             const rec = this.nodes[i];
             const t = rec.type;
             if (GATES.includes(t)) {
-                next[rec.outs[0]] = gate(t, rec.ins.map((n) => prev[n]));
+                next[rec.outs[0]] = gate(t, rec.ins.map((n) => seen(prev[n])));
+            } else if (t === 'TRISTATE') {
+                next[rec.outs[0]] = tristate(prev[rec.ins[0]], seen(prev[rec.ins[1]]));
+            } else if (t === 'JUNCTION') {
+                next[rec.outs[0]] = resolve(rec.ins.map((n) => prev[n]));
             } else if (UNARY.includes(t)) {
-                const v = prev[rec.ins[0]];
+                const v = seen(prev[rec.ins[0]]);
                 next[rec.outs[0]] = t === 'NOT' ? not(v) : v;
             } else if (SEQUENTIAL.includes(t)) {
                 const pins = {};
                 rec.pinNames.forEach((name, k) => {
-                    pins[name] = prev[rec.ins[k]];
+                    pins[name] = seen(prev[rec.ins[k]]);
                 });
                 let edge = false;
                 if (t !== 'SR_LATCH') {
@@ -224,6 +228,19 @@ export class Simulator {
         }
         return false;
     }
+}
+
+/**
+ * Public form of an internal value.
+ *
+ * @param {number} v 0, 1, X or Z
+ * @returns {number|string} 0, 1, 'X' or 'Z'
+ */
+function text(v) {
+    if (v === X) {
+        return 'X';
+    }
+    return v === Z ? 'Z' : v;
 }
 
 /**

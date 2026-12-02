@@ -32,7 +32,7 @@ const SEQ_PINS = {
     SR_LATCH: ['S', 'R'],
 };
 const OPTIONAL = ['SET', 'RESET'];
-const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
+const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION'];
 const LIMITS = {nodes: 500, wires: 1000, vectors: 256};
 
 const not = (v) => (v === 'X' ? 'X' : 1 - v);
@@ -58,6 +58,13 @@ const pinsOf = (node) => {
     }
     if (UNARY.includes(t)) {
         return {inputs: ['in0'], outputs: ['out']};
+    }
+    if (t === 'TRISTATE') {
+        return {inputs: ['in', 'en'], outputs: ['out']};
+    }
+    if (t === 'JUNCTION') {
+        const n = (node.props && node.props.inputs) || 2;
+        return {inputs: Array.from({length: n}, (_, i) => 'in' + i), outputs: ['out']};
     }
     if (SEQ_PINS[t]) {
         return {inputs: SEQ_PINS[t], outputs: ['Q', 'QN']};
@@ -185,7 +192,23 @@ const delta = (sim, prev) => {
     const last = new Map(prev.last);
     for (const node of sim.nodes) {
         const id = node.id;
-        const rd = (pin) => read(sim, prev.vals, id, pin, OPTIONAL.includes(pin));
+        const raw = (pin) => read(sim, prev.vals, id, pin, OPTIONAL.includes(pin));
+        const rd = (pin) => (raw(pin) === 'Z' ? 'X' : raw(pin));
+        if (node.type === 'TRISTATE') {
+            const en = rd('en');
+            vals.set(id + ':out', en === 0 ? 'Z' : (en === 1 ? rd('in') : 'X'));
+            continue;
+        }
+        if (node.type === 'JUNCTION') {
+            const n = (node.props && node.props.inputs) || 2;
+            const drivers = Array.from({length: n}, (_, i) => raw('in' + i)).filter((v) => v !== 'Z');
+            let out = 'Z';
+            if (drivers.length) {
+                out = drivers.every((v) => v === drivers[0]) && drivers[0] !== 'X' ? drivers[0] : 'X';
+            }
+            vals.set(id + ':out', out);
+            continue;
+        }
         if (GATES.includes(node.type)) {
             const n = (node.props && node.props.inputs) || 2;
             vals.set(id + ':out', gate(node.type, Array.from({length: n}, (_, i) => rd('in' + i))));
@@ -358,7 +381,8 @@ const analyse = (circuit) => {
     }
     floating.sort();
     // Depth: longest path of combinational gates; sequential elements and non-gates are not counted.
-    const comb = new Set(circuit.nodes.filter((n) => GATES.includes(n.type) || UNARY.includes(n.type)).map((n) => n.id));
+    const comb = new Set(circuit.nodes.filter((n) => GATES.includes(n.type) || UNARY.includes(n.type)
+        || n.type === 'TRISTATE' || n.type === 'JUNCTION').map((n) => n.id));
     const preds = new Map();
     for (const w of circuit.wires) {
         const [from] = w.from.split(':');
@@ -378,7 +402,7 @@ const analyse = (circuit) => {
             return 0;
         }
         stack.add(id);
-        const d = 1 + Math.max(0, ...(preds.get(id) || []).map((p) => longest(p, stack)));
+        const d = (circuit.nodes.find((n) => n.id === id).type === 'JUNCTION' ? 0 : 1) + Math.max(0, ...(preds.get(id) || []).map((p) => longest(p, stack)));
         stack.delete(id);
         memo.set(id, d);
         return d;

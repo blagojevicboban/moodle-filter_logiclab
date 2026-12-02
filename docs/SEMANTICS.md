@@ -8,8 +8,10 @@ is undefined and must not be relied on.
 
 ## 1. Values
 
-Three logic values: `0`, `1`, `X` (unknown: floating input, uninitialised state, conflict, oscillation).
-`Z` (high impedance) is not part of v1; it arrives with `TRISTATE` and buses in v1.2.
+Three logic values: `0`, `1`, `X` (unknown: floating input, uninitialised state, conflict, oscillation), and a fourth,
+`Z` (high impedance: nothing drives the net). `Z` is produced only by `TRISTATE` and `JUNCTION`. Only `OUTPUT`,
+`TRISTATE` (its `en` pin) and `JUNCTION` see `Z` as it is; every other pin (gates, `NOT`/`BUFFER`, flip-flops, latches,
+`SEVEN_SEG`, the `in` pin of `TRISTATE`) reads `Z` as `X`.
 
 ## 2. Components and pins
 
@@ -25,6 +27,8 @@ Three logic values: `0`, `1`, `X` (unknown: floating input, uninitialised state,
 | `T_FF` | `T`, `CLK`, `SET`*, `RESET`* | `Q`, `QN` | |
 | `JK_FF` | `J`, `K`, `CLK`, `SET`*, `RESET`* | `Q`, `QN` | |
 | `SR_LATCH` | `S`, `R` | `Q`, `QN` | level sensitive |
+| `TRISTATE` | `in`, `en` | `out` | `en = 1`: `out = in` (a `Z` on `in` reads `X`); `en = 0`: `out = Z`; `en = X`: `out = X`. Counts as a gate |
+| `JUNCTION` | `in0` .. `in{n-1}`, `n = props.inputs`, 2..8, default 2 | `out` | joins drivers on one net (a bus): `Z` drivers are ignored; no driver other than `Z`: `Z`; any `X` driver, or two different values: `X`; otherwise the common value. An unconnected pin reads `X`. Not a gate, adds no depth |
 
 `*` optional pin: when unconnected it reads `0`. Every other unconnected input pin reads `X`.
 `QN` is always `NOT Q` of the same delta. A wire is `{"from": "node:outputPin", "to": "node:inputPin"}`.
@@ -89,9 +93,9 @@ All runs start from power-up and use the `id` of nodes (never the label).
 
 ## 7. Structural measures
 
-- `gates`: number of nodes that are not `INPUT`, `CLOCK`, `OUTPUT`, `SEVEN_SEG`, `CONST_*`, `PROBE`, `TUNNEL`, `NOTE`.
+- `gates`: number of nodes that are not `INPUT`, `CLOCK`, `OUTPUT`, `SEVEN_SEG`, `CONST_*`, `JUNCTION`, `PROBE`, `TUNNEL`, `NOTE`.
   `NOT`, `BUFFER`, flip-flops, latches and (later) MSI blocks each count 1.
-- `depth`: the number of combinational gates on the longest path from an `INPUT`/`CONST`/flip-flop output to an
+- `depth`: the number of combinational gates (`TRISTATE` counts, `JUNCTION` counts 0) on the longest path from an `INPUT`/`CONST`/flip-flop output to an
   `OUTPUT`/flip-flop input. Flip-flops and `SR_LATCH` start and end paths and are not counted. If the
   combinational gates contain a cycle (e.g. a NOR latch built from gates), `depth` is `null`.
 - `floating`: sorted list `"node:pin"` of required input pins (not `SET`/`RESET`) that have no wire,

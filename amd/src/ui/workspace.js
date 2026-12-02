@@ -38,7 +38,7 @@ import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer'
 const PALETTE = [
     {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1']},
     {key: 'outputs', types: ['OUTPUT', 'SEVEN_SEG']},
-    {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER']},
+    {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER', 'TRISTATE', 'JUNCTION']},
     {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
     {key: 'other', types: ['NOTE']},
 ];
@@ -796,8 +796,9 @@ export class Workspace {
             hasLabel: node.type !== 'CONST_0' && node.type !== 'CONST_1',
             hasValue: node.type === 'INPUT' || node.type === 'CLOCK',
             valueOptions: [0, 1].map((v) => ({value: v, label: String(v), selected: v === value})),
-            hasCount: GATES.includes(node.type),
-            countOptions: [2, 3, 4].map((v) => ({value: v, label: String(v), selected: v === count})),
+            hasCount: GATES.includes(node.type) || node.type === 'JUNCTION',
+            countOptions: (node.type === 'JUNCTION' ? [2, 3, 4, 5, 6, 8] : [2, 3, 4]).map(
+                (v) => ({value: v, label: String(v), selected: v === count})),
             hasInit: SEQUENTIAL.includes(node.type),
             initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
                 ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),

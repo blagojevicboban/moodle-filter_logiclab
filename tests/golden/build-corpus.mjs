@@ -35,7 +35,7 @@ const circuit = (title, nodes, wires) => ({
     schema: 'logiclab-v1', meta: {title}, nodes,
     wires: wires.map((s, i) => { const [from, to] = s.split('>'); return {id: 'w' + (i + 1), from, to}; }),
 });
-const strBit = (c) => (c === 'X' ? 'X' : Number(c));
+const strBit = (c) => (c === 'X' || c === 'Z' ? c : Number(c));
 // "01:10" -> input bits for ids, output bits for outs; trailing "!" marks oscillation.
 const rows = (ins, outs, list) => list.map((s) => {
     const osc = s.endsWith('!');
@@ -282,6 +282,29 @@ invalid('invalid-bad-pin', 'Wire to a pin that does not exist', circuit('x', [IN
 invalid('invalid-direction', 'Wire from an input pin', circuit('x', [IN('a'), OUTN('y'), OUTN('z')], ['y:in>z:in']), 'bad_pin');
 invalid('invalid-multi-driver', 'Two wires into one input pin', circuit('x', [IN('a'), IN('b'), OUTN('y')], ['a:out>y:in', 'b:out>y:in']), 'multi_driver');
 invalid('invalid-limit-nodes', '501 nodes', circuit('x', Array.from({length: 501}, (_, i) => IN('i' + i)), []), 'limit');
+
+// Tri-state and junctions (Z). Rows are a ea b eb : y.
+const bus = circuit('Tri-state bus', [IN('a'), IN('ea'), IN('b'), IN('eb'),
+    {id: 't1', type: 'TRISTATE'}, {id: 't2', type: 'TRISTATE'}, {id: 'j', type: 'JUNCTION', props: {inputs: 2}}, OUTN('y')],
+['a:out>t1:in', 'ea:out>t1:en', 'b:out>t2:in', 'eb:out>t2:en', 't1:out>j:in0', 't2:out>j:in1', 'j:out>y:in']);
+table('tristate-bus', 'Two tri-state drivers on one net: none drive gives Z, equal drivers agree, different drivers give X',
+    bus, ['a', 'ea', 'b', 'eb'], ['y'],
+    ['0000:Z', '0001:0', '0010:Z', '0011:1', '0100:0', '0101:0', '0110:0', '0111:X',
+        '1000:Z', '1001:0', '1010:Z', '1011:1', '1100:1', '1101:X', '1110:1', '1111:1']);
+analysis('tristate-bus-analysis', 'A tri-state buffer is a gate, a junction is not and adds no depth', bus, 2, 1, []);
+const zread = circuit('Z read by a gate', [IN('a'), IN('e'), {id: 't', type: 'TRISTATE'}, G('n', 'NOT'), OUTN('y'), OUTN('z')],
+    ['a:out>t:in', 'e:out>t:en', 't:out>n:in0', 'n:out>y:in', 't:out>z:in']);
+table('tristate-z-read', 'An OUTPUT shows Z, a gate that reads Z sees X', zread, ['a', 'e'], ['y', 'z'],
+    ['00:XZ', '01:10', '10:XZ', '11:01']);
+const zfloat = circuit('Tri-state without enable', [IN('a'), {id: 't', type: 'TRISTATE'}, OUTN('y')],
+    ['a:out>t:in', 't:out>y:in']);
+table('tristate-floating-enable', 'An unconnected enable pin reads X', zfloat, ['a'], ['y'], ['0:X', '1:X']);
+analysis('tristate-floating-analysis', 'The unconnected enable is a floating pin', zfloat, 1, 1, ['t:en']);
+const jun3 = circuit('Three-way junction', [IN('a'), IN('b'), IN('c'), {id: 'j', type: 'JUNCTION', props: {inputs: 3}}, OUTN('y')],
+    ['a:out>j:in0', 'b:out>j:in1', 'c:out>j:in2', 'j:out>y:in']);
+table('junction-three-drivers', 'Without any Z driver, equal values pass and different values give X', jun3, ['a', 'b', 'c'], ['y'],
+    ['000:0', '001:X', '010:X', '011:X', '100:X', '101:X', '110:X', '111:1']);
+invalid('invalid-junction-pin', 'A junction with two inputs has no in2', circuit('x', [IN('a'), {id: 'j', type: 'JUNCTION'}], ['a:out>j:in2']), 'bad_pin');
 
 fs.mkdirSync(OUT, {recursive: true});
 for (const old of fs.readdirSync(OUT).filter((f) => f.endsWith('.json'))) {

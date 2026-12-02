@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Tri-state buffer (TRISTATE) and bus junction (JUNCTION) with the new value Z (high impedance); shared-bus exercise 28.
+- Z is shown on LEDs, pins and wires; gates and flip-flops read Z as X.
+
 ## 0.2.0
 
 - Karnaugh map, timing diagram, step-by-step mode, seven-segment display.

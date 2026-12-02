@@ -92,7 +92,8 @@ export function analyse(circuit) {
         }
     }
     floating.sort();
-    const comb = new Set(circuit.nodes.filter((n) => GATES.includes(n.type) || UNARY.includes(n.type)).map((n) => n.id));
+    const combTypes = [...GATES, ...UNARY, 'TRISTATE', 'JUNCTION'];
+    const comb = new Set(circuit.nodes.filter((n) => combTypes.includes(n.type)).map((n) => n.id));
     const preds = new Map();
     for (const w of circuit.wires) {
         const from = w.from.split(':')[0];
@@ -101,6 +102,7 @@ export function analyse(circuit) {
             preds.set(to, (preds.get(to) || []).concat(from));
         }
     }
+    const byType = new Map(circuit.nodes.map((n) => [n.id, n.type]));
     const memo = new Map();
     let cyclic = false;
     const longest = (id, stack) => {
@@ -112,7 +114,7 @@ export function analyse(circuit) {
             return 0;
         }
         stack.add(id);
-        const d = 1 + Math.max(0, ...(preds.get(id) || []).map((p) => longest(p, stack)));
+        const d = (byType.get(id) === 'JUNCTION' ? 0 : 1) + Math.max(0, ...(preds.get(id) || []).map((p) => longest(p, stack)));
         stack.delete(id);
         memo.set(id, d);
         return d;

@@ -325,7 +325,7 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue input pin values
      */
     drawPins(g, node, pins, valueOf, inputValue) {
-        const named = SEQUENTIAL.includes(node.type) || node.type === 'SEVEN_SEG';
+        const named = SEQUENTIAL.includes(node.type) || node.type === 'SEVEN_SEG' || node.type === 'TRISTATE';
         Object.keys(pins.inputs).forEach((name) => {
             const p = pins.inputs[name];
             const key = node.id + ':' + name;

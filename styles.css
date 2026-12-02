@@ -3,6 +3,7 @@
     --ll-one: #1a9850;
     --ll-zero: #5b6b7f;
     --ll-unknown: #e08a00;
+    --ll-highz: #7b5ea7;
     --ll-line: #8a97a8;
     --ll-body: rgba(127, 140, 160, 0.14);
     --ll-select: #0f6cbf;
@@ -168,6 +169,13 @@
     stroke: var(--ll-zero);
 }
 
+.logiclab-svg .switch.vZ,
+.logiclab-svg .led.vZ {
+    fill: var(--ll-highz);
+    stroke: var(--ll-highz);
+    stroke-dasharray: 2 3;
+}
+
 .logiclab-svg .switch.vX,
 .logiclab-svg .led.vX {
     fill: var(--ll-unknown);
@@ -219,6 +227,10 @@
     fill: var(--ll-zero);
 }
 
+.logiclab-svg .logiclab-pin.vZ {
+    fill: var(--ll-highz);
+}
+
 .logiclab-svg .logiclab-pin.vX {
     fill: var(--ll-unknown);
 }
@@ -245,6 +257,11 @@
 
 .logiclab-svg .logiclab-wire.v0 {
     stroke: var(--ll-zero);
+}
+
+.logiclab-svg .logiclab-wire.vZ {
+    stroke: var(--ll-highz);
+    stroke-dasharray: 2 5;
 }
 
 .logiclab-svg .logiclab-wire.vX {

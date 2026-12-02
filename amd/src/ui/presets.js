@@ -317,6 +317,10 @@ const BUILDERS = {
     'p27_fix_counter': () => build('p27_fix_counter',
         [clk('clk', 'CLK'), flop('f0', 'D_FF', 0), flop('f1', 'D_FF', 0), out('q1', 'Q1'), out('q0', 'Q0')],
         ['f0:QN>f0:D', 'clk:out>f0:CLK', 'f1:QN>f1:D', 'f0:Q>f1:CLK', 'f1:Q>q1:in', 'f0:Q>q0:in']),
+    'p28_tristate_bus': () => build('p28_tristate_bus',
+        [inp('a', 'A', 1), inp('ea', 'EA', 1), inp('b', 'B', 0), inp('eb', 'EB', 0), {id: 't1', type: 'TRISTATE'},
+            {id: 't2', type: 'TRISTATE'}, {id: 'bus', type: 'JUNCTION', props: {inputs: 2}}, out('y', 'BUS')],
+        ['a:out>t1:in', 'ea:out>t1:en', 'b:out>t2:in', 'eb:out>t2:en', 't1:out>bus:in0', 't2:out>bus:in1', 'bus:out>y:in']),
 };
 /* eslint-enable max-len */
 
@@ -349,6 +353,7 @@ export const PRESETS = [
     {id: 'p25_alarm', group: 'project'},
     {id: 'p26_fix_full_adder', group: 'debug'},
     {id: 'p27_fix_counter', group: 'debug'},
+    {id: 'p28_tristate_bus', group: 'msi'},
 ];
 
 /**

@@ -47,7 +47,7 @@ function el(name, attrs, parent) {
 }
 
 /**
- * Path of one lane: horizontal levels joined by vertical edges; unknown samples sit in the middle.
+ * Path of one lane: horizontal levels joined by vertical edges; unknown and high-impedance samples sit in the middle.
  *
  * @param {(number|string)[]} series samples
  * @returns {{known: string, unknown: string}} path data of the known part and of the unknown part
@@ -65,8 +65,9 @@ export function lanePaths(series) {
         const x1 = LABEL_W + i * STEP;
         const x2 = x1 + STEP;
         const y = level(v);
-        const target = v === 'X' ? 'unknown' : 'known';
-        const move = i > 0 && series[i - 1] !== 'X' && v !== 'X' ? `L${x1},${y}` : `M${x1},${y}`;
+        const known1 = (x) => x === 0 || x === 1;
+        const target = known1(v) ? 'known' : 'unknown';
+        const move = i > 0 && known1(series[i - 1]) && known1(v) ? `L${x1},${y}` : `M${x1},${y}`;
         if (target === 'known') {
             known += `${move} L${x2},${y} `;
         } else {

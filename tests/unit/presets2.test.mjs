@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Presets 9 to 27 behave as their descriptions say.
+ * Presets 9 to 28 behave as their descriptions say.
  *
  * @module     filter_logiclab/tests/unit/presets2.test
  * @copyright  2026 Boban Blagojević
@@ -36,9 +36,9 @@ const sequence = (id, clock, outputs, steps) => runCase({circuit: getPreset(id),
     .steps.map((s) => outputs.map((o) => s.out[o]).join(''));
 const pulses = (n) => Array.from({length: n}, () => ({clock: 'pulse'}));
 
-test('there are 27 presets, all valid, laid out without overlap, with titles and descriptions', () => {
-    assert.equal(PRESETS.length, 27);
-    assert.deepEqual(PRESETS.map((p) => p.id.slice(1, 3)), Array.from({length: 27}, (_, i) => String(i + 1).padStart(2, '0')));
+test('there are 28 presets, all valid, laid out without overlap, with titles and descriptions', () => {
+    assert.equal(PRESETS.length, 28);
+    assert.deepEqual(PRESETS.map((p) => p.id.slice(1, 3)), Array.from({length: 28}, (_, i) => String(i + 1).padStart(2, '0')));
     for (const {id, group} of PRESETS) {
         const c = getPreset(id);
         assert.equal(validate(c), null, id);

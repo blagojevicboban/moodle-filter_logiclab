@@ -35,9 +35,12 @@ const BUBBLE = 10;
  */
 export function sizeOf(node) {
     const t = node.type;
-    if (GATES.includes(t) || UNARY.includes(t)) {
+    if (GATES.includes(t) || UNARY.includes(t) || t === 'TRISTATE') {
         const n = pinsOf(node).inputs.length;
         return {w: 60, h: Math.max(40, n * 20)};
+    }
+    if (t === 'JUNCTION') {
+        return {w: 40, h: Math.max(40, pinsOf(node).inputs.length * 20)};
     }
     if (SEQUENTIAL.includes(t)) {
         const n = pinsOf(node).inputs.length;
@@ -89,7 +92,7 @@ export function pinPositions(node) {
  */
 export function outline(node) {
     const t = node.type;
-    if (!GATES.includes(t) && !UNARY.includes(t)) {
+    if (!GATES.includes(t) && !UNARY.includes(t) && t !== 'TRISTATE') {
         return null;
     }
     const {w, h} = sizeOf(node);
@@ -99,7 +102,7 @@ export function outline(node) {
     const half = h / 2;
     const base = t.replace(/^N/, '').replace('XNOR', 'XOR');
     let paths;
-    if (t === 'NOT' || t === 'BUFFER') {
+    if (t === 'NOT' || t === 'BUFFER' || t === 'TRISTATE') {
         paths = [`M0,0 L${bw},${half} L0,${h} Z`];
     } else if (base === 'AND') {
         paths = [`M0,0 H${bw / 2} A${bw / 2},${half} 0 0 1 ${bw / 2},${h} H0 Z`];
