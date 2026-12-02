@@ -1,0 +1,716 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * The LogicLab workspace: toolbar, palette, drawing area, properties and analysis around one circuit.
+ *
+ * @module     filter_logiclab/ui/workspace
+ * @copyright  2026 Boban Blagojević
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+import Templates from 'core/templates';
+import Notification from 'core/notification';
+import {Canvas} from './canvas';
+import {History} from './history';
+import {PRESETS, getPreset} from './presets';
+import {sizeOf, GRID} from './geometry';
+import {t} from './strings';
+import {Simulator} from '../engine/simulator';
+import {validate} from '../engine/circuit';
+import {GATES, SEQUENTIAL, pinsOf} from '../engine/gates';
+import {buildTable, expressions, currentRow} from '../engine/analyzer';
+
+const PALETTE = [
+    {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1']},
+    {key: 'outputs', types: ['OUTPUT']},
+    {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER']},
+    {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
+    {key: 'other', types: ['NOTE']},
+];
+const CLOCK_HALF_PERIOD = 500;
+
+export class Workspace {
+    /**
+     * @param {Element} root element to fill
+     * @param {object} options circuit, preset id, editable, analyzer and showPresets flags
+     */
+    constructor(root, options) {
+        this.root = root;
+        this.editable = options.editable !== false;
+        this.analyzer = options.analyzer !== false;
+        this.showPresets = this.editable && options.showPresets !== false;
+        this.selection = null;
+        this.exprOutput = 0;
+        this.token = {inspector: 0, analysis: 0};
+        this.timer = null;
+        this.osc = false;
+        this.presetId = options.preset || '';
+        const start = options.circuit || getPreset(this.presetId) || getPreset(PRESETS[0].id);
+        this.circuit = start;
+        this.history = new History(start);
+        this.ready = this.build();
+    }
+
+    /**
+     * Render the frame, create the drawing area and show the circuit.
+     *
+     * @returns {Promise<void>}
+     */
+    async build() {
+        const context = {
+            editable: this.editable,
+            analyzer: this.analyzer,
+            showPresets: this.showPresets,
+            groups: PALETTE.map((g) => ({
+                key: g.key,
+                label: t('group_' + g.key),
+                types: g.types.map((type) => ({type, label: t('type_' + type)})),
+            })),
+            presets: PRESETS.map((p) => ({id: p.id, label: t('preset_' + p.id + '_title'), selected: p.id === this.presetId})),
+            uniq: Math.random().toString(36).slice(2, 8),
+        };
+        try {
+            const {html, js} = await Templates.renderForPromise('filter_logiclab/workspace', context);
+            Templates.replaceNodeContents(this.root, html, js);
+        } catch (e) {
+            Notification.exception(e);
+            return;
+        }
+        this.regions = {};
+        ['canvas', 'inspector', 'analysis', 'status'].forEach((name) => {
+            this.regions[name] = this.root.querySelector(`[data-region="${name}"]`);
+        });
+        this.canvas = new Canvas(this.regions.canvas, {
+            editable: this.editable,
+            onToggle: (id) => this.toggle(id),
+            onMove: (id, x, y, final) => this.moveNode(id, x, y, final),
+            onConnect: (from, to) => this.connect(from, to),
+            onSelect: (sel) => this.select(sel),
+            onDelete: () => this.deleteSelection(),
+            onNudge: (dx, dy) => this.nudge(dx, dy),
+        });
+        this.root.addEventListener('click', (e) => this.onClick(e));
+        this.root.addEventListener('change', (e) => this.onChange(e));
+        this.root.addEventListener('keydown', (e) => this.onKey(e));
+        this.structureChanged();
+        this.canvas.fit();
+    }
+
+    /**
+     * Stop timers; called when the widget is removed.
+     */
+    destroy() {
+        this.stopClock();
+    }
+
+    /**
+     * The circuit gained or lost components or wires: compile it again and redraw everything.
+     */
+    structureChanged() {
+        this.sim = new Simulator(this.circuit);
+        this.osc = false;
+        this.refresh();
+        this.renderInspector();
+    }
+
+    /**
+     * Redraw the drawing area, the analysis and the buttons.
+     */
+    refresh() {
+        const sim = this.sim;
+        this.canvas.render(this.circuit, (key) => sim.pin(key), this.selection);
+        this.renderAnalysis();
+        this.regions.status.textContent = this.osc ? t('status_oscillation') : '';
+        this.root.querySelectorAll('[data-action="undo"]').forEach((b) => {
+            b.disabled = !this.history.canUndo();
+        });
+        this.root.querySelectorAll('[data-action="redo"]').forEach((b) => {
+            b.disabled = !this.history.canRedo();
+        });
+    }
+
+    /**
+     * Record the current circuit in the undo history.
+     */
+    commit() {
+        this.history.push(this.circuit);
+        this.structureChanged();
+    }
+
+    /**
+     * @param {string} id node id
+     * @returns {object|undefined} node
+     */
+    node(id) {
+        return this.circuit.nodes.find((n) => n.id === id);
+    }
+
+    /**
+     * Flip an input switch or clock and settle the circuit.
+     *
+     * @param {string} id node id
+     */
+    toggle(id) {
+        const node = this.node(id);
+        node.props = node.props || {};
+        node.props.value = node.props.value ? 0 : 1;
+        this.sim.setInput(id, node.props.value);
+        this.osc = this.sim.settle();
+        this.refresh();
+        this.renderInspector();
+    }
+
+    /**
+     * Pulse every clock: 0 to 1 and back to 0.
+     */
+    tick() {
+        this.circuit.nodes.filter((n) => n.type === 'CLOCK').forEach((n) => {
+            this.sim.setInput(n.id, 1);
+            this.osc = this.sim.settle() || this.osc;
+            this.sim.setInput(n.id, 0);
+            this.osc = this.sim.settle() || this.osc;
+            n.props = n.props || {};
+            n.props.value = 0;
+        });
+        this.refresh();
+    }
+
+    /**
+     * Start or stop the automatic clock.
+     */
+    toggleAutoClock() {
+        if (this.timer) {
+            this.stopClock();
+            return;
+        }
+        this.timer = window.setInterval(() => {
+            this.circuit.nodes.filter((n) => n.type === 'CLOCK').forEach((n) => {
+                n.props = n.props || {};
+                n.props.value = n.props.value ? 0 : 1;
+                this.sim.setInput(n.id, n.props.value);
+                this.osc = this.sim.settle() || this.osc;
+            });
+            this.refresh();
+        }, CLOCK_HALF_PERIOD);
+        this.root.querySelectorAll('[data-action="auto-clock"]').forEach((b) => b.setAttribute('aria-pressed', 'true'));
+    }
+
+    /**
+     * Stop the automatic clock.
+     */
+    stopClock() {
+        if (this.timer) {
+            window.clearInterval(this.timer);
+            this.timer = null;
+        }
+        this.root.querySelectorAll('[data-action="auto-clock"]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    }
+
+    /**
+     * Back to the power-up state of the sequential elements; clocks go low.
+     */
+    resetCircuit() {
+        this.circuit.nodes.filter((n) => n.type === 'CLOCK').forEach((n) => {
+            n.props = n.props || {};
+            n.props.value = 0;
+        });
+        this.structureChanged();
+        this.regions.status.textContent = t('status_reset');
+    }
+
+    /**
+     * Select a node or a wire.
+     *
+     * @param {{type: string, id: string}|null} sel selection
+     */
+    select(sel) {
+        const same = JSON.stringify(sel) === JSON.stringify(this.selection);
+        this.selection = sel;
+        if (!same) {
+            this.refresh();
+            this.renderInspector();
+        }
+    }
+
+    /**
+     * Move a node; the move is recorded when the drag ends.
+     *
+     * @param {string} id node id
+     * @param {number} x new x
+     * @param {number} y new y
+     * @param {boolean} final true when the drag is finished
+     */
+    moveNode(id, x, y, final) {
+        const node = this.node(id);
+        node.x = x;
+        node.y = y;
+        if (final) {
+            this.history.push(this.circuit);
+        }
+        this.refresh();
+    }
+
+    /**
+     * Move the selected node with the arrow keys.
+     *
+     * @param {number} dx step in x
+     * @param {number} dy step in y
+     */
+    nudge(dx, dy) {
+        const node = this.selection && this.selection.type === 'node' ? this.node(this.selection.id) : null;
+        if (node && !node.locked) {
+            this.moveNode(node.id, node.x + dx, node.y + dy, true);
+        }
+    }
+
+    /**
+     * Connect an output pin to an input pin; an input pin has one wire, a new one replaces the old.
+     *
+     * @param {string} from output pin key "node:pin"
+     * @param {string} to input pin key "node:pin"
+     */
+    connect(from, to) {
+        this.circuit.wires = this.circuit.wires.filter((w) => w.to !== to);
+        if (from) {
+            this.circuit.wires.push({id: this.nextWireId(), from, to});
+        }
+        this.commit();
+    }
+
+    /**
+     * A wire id that is not used yet.
+     *
+     * @returns {string}
+     */
+    nextWireId() {
+        const used = new Set(this.circuit.wires.map((w) => w.id));
+        let n = used.size + 1;
+        while (used.has('w' + n)) {
+            n++;
+        }
+        return 'w' + n;
+    }
+
+    /**
+     * Delete the selected node (with its wires) or wire.
+     */
+    deleteSelection() {
+        const sel = this.selection;
+        if (!sel || !this.editable) {
+            return;
+        }
+        if (sel.type === 'wire') {
+            this.circuit.wires = this.circuit.wires.filter((w) => w.id !== sel.id);
+        } else {
+            const node = this.node(sel.id);
+            if (!node || node.locked) {
+                return;
+            }
+            this.circuit.nodes = this.circuit.nodes.filter((n) => n.id !== sel.id);
+            this.circuit.wires = this.circuit.wires.filter((w) => w.from.split(':')[0] !== sel.id &&
+                w.to.split(':')[0] !== sel.id);
+        }
+        this.selection = null;
+        this.commit();
+    }
+
+    /**
+     * Add a component from the palette at a free place.
+     *
+     * @param {string} type node type
+     */
+    addNode(type) {
+        let n = 1;
+        const prefix = type.toLowerCase().replace('_', '');
+        while (this.node(prefix + n)) {
+            n++;
+        }
+        const node = {id: prefix + n, type, x: 0, y: 0};
+        if (type === 'INPUT' || type === 'CLOCK') {
+            node.props = {value: 0};
+        }
+        if (type === 'INPUT' || type === 'OUTPUT') {
+            node.label = this.nextLetter(type);
+        }
+        if (type === 'CLOCK') {
+            node.label = 'CLK';
+        }
+        if (type === 'NOTE') {
+            node.label = 'Note';
+        }
+        const {w, h} = sizeOf(node);
+        let x = GRID;
+        let y = GRID * 2;
+        const taken = (px, py) => this.circuit.nodes.some((o) => {
+            const s = sizeOf(o);
+            return px < o.x + s.w + GRID && px + w + GRID > o.x && py < o.y + s.h + GRID && py + h + GRID > o.y;
+        });
+        while (taken(x, y)) {
+            y += GRID * 2;
+            if (y > 600) {
+                y = GRID * 2;
+                x += 140;
+            }
+        }
+        node.x = x;
+        node.y = y;
+        this.circuit.nodes.push(node);
+        this.selection = {type: 'node', id: node.id};
+        this.commit();
+    }
+
+    /**
+     * Next free letter label for inputs and outputs.
+     *
+     * @param {string} type INPUT or OUTPUT
+     * @returns {string}
+     */
+    nextLetter(type) {
+        const used = new Set(this.circuit.nodes.filter((n) => n.type === type).map((n) => n.label));
+        const letters = type === 'INPUT' ? 'ABCDEFGH' : 'YZWVUTSR';
+        const free = [...letters].find((l) => !used.has(l));
+        return free || (type === 'INPUT' ? 'I' : 'O') + (used.size + 1);
+    }
+
+    /**
+     * Undo or redo.
+     *
+     * @param {boolean} redo true for redo
+     */
+    step(redo) {
+        const circuit = redo ? this.history.redo() : this.history.undo();
+        if (circuit) {
+            this.circuit = circuit;
+            this.selection = null;
+            this.structureChanged();
+        }
+    }
+
+    /**
+     * Load a circuit (preset or import) and start a new history.
+     *
+     * @param {object} circuit valid circuit with positions
+     */
+    load(circuit) {
+        this.stopClock();
+        this.circuit = circuit;
+        this.history.reset(circuit);
+        this.selection = null;
+        this.exprOutput = 0;
+        this.structureChanged();
+        this.canvas.fit();
+    }
+
+    /**
+     * Download the circuit as a JSON file.
+     */
+    exportJson() {
+        const blob = new Blob([JSON.stringify(this.circuit, null, 2)], {type: 'application/json'});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'logiclab-circuit.json';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+
+    /**
+     * Read a circuit from a chosen file.
+     *
+     * @param {File} file chosen file
+     */
+    async importJson(file) {
+        try {
+            const circuit = JSON.parse(await file.text());
+            const error = validate(circuit);
+            if (error) {
+                this.regions.status.textContent = t('status_import_error', error);
+                return;
+            }
+            circuit.nodes.forEach((n, i) => {
+                if (!Number.isInteger(n.x) || !Number.isInteger(n.y)) {
+                    n.x = GRID + (i % 6) * 140;
+                    n.y = GRID * 2 + Math.floor(i / 6) * 100;
+                }
+            });
+            this.load(circuit);
+            this.regions.status.textContent = t('status_imported');
+        } catch (e) {
+            this.regions.status.textContent = t('status_import_error', 'JSON');
+        }
+    }
+
+    /**
+     * Delegated clicks on buttons with a data-action.
+     *
+     * @param {MouseEvent} e event
+     */
+    onClick(e) {
+        const button = e.target.closest('[data-action]');
+        if (!button || button.tagName === 'SELECT' || button.tagName === 'INPUT') {
+            return;
+        }
+        const actions = {
+            'undo': () => this.step(false),
+            'redo': () => this.step(true),
+            'zoom-in': () => this.canvas.zoom(1.25),
+            'zoom-out': () => this.canvas.zoom(0.8),
+            'fit': () => this.canvas.fit(),
+            'tick': () => this.tick(),
+            'auto-clock': () => this.toggleAutoClock(),
+            'reset': () => this.resetCircuit(),
+            'export': () => this.exportJson(),
+            'import': () => this.root.querySelector('[data-action="import-file"]').click(),
+            'add': () => this.addNode(button.dataset.type),
+            'delete': () => this.deleteSelection(),
+        };
+        if (actions[button.dataset.action]) {
+            actions[button.dataset.action]();
+        }
+    }
+
+    /**
+     * Delegated changes of selects and inputs.
+     *
+     * @param {Event} e event
+     */
+    onChange(e) {
+        const field = e.target.closest('[data-action]');
+        if (!field) {
+            return;
+        }
+        const node = this.selection && this.selection.type === 'node' ? this.node(this.selection.id) : null;
+        const value = field.value;
+        const handlers = {
+            'preset': () => {
+                const circuit = getPreset(value);
+                if (circuit) {
+                    this.presetId = value;
+                    this.load(circuit);
+                }
+            },
+            'import-file': () => field.files[0] && this.importJson(field.files[0]),
+            'select-node': () => this.select(value ? {type: 'node', id: value} : null),
+            'expr-output': () => {
+                this.exprOutput = Number(value);
+                this.renderAnalysis();
+            },
+            'prop-label': () => node && this.setProp(node, () => {
+                node.label = value;
+            }),
+            'prop-inputs': () => node && this.setInputsCount(node, Number(value)),
+            'prop-init': () => node && this.setProp(node, () => {
+                node.props = node.props || {};
+                if (value === '') {
+                    delete node.props.init;
+                } else {
+                    node.props.init = Number(value);
+                }
+            }),
+            'prop-value': () => node && this.setProp(node, () => {
+                node.props = node.props || {};
+                node.props.value = Number(value);
+            }),
+            'connect-pin': () => node && this.connect(value, node.id + ':' + field.dataset.pin),
+        };
+        if (handlers[field.dataset.action]) {
+            handlers[field.dataset.action]();
+        }
+    }
+
+    /**
+     * Apply a property change and record it.
+     *
+     * @param {object} node node being edited
+     * @param {function(): void} apply the change
+     */
+    setProp(node, apply) {
+        if (node.locked || !this.editable) {
+            return;
+        }
+        apply();
+        this.commit();
+    }
+
+    /**
+     * Change the number of inputs of a gate; wires to removed pins are dropped.
+     *
+     * @param {object} node gate
+     * @param {number} count 2 to 4
+     */
+    setInputsCount(node, count) {
+        this.setProp(node, () => {
+            node.props = node.props || {};
+            node.props.inputs = count;
+            const valid = new Set(pinsOf(node).inputs.map((p) => node.id + ':' + p));
+            this.circuit.wires = this.circuit.wires.filter((w) => !w.to.startsWith(node.id + ':') || valid.has(w.to));
+        });
+    }
+
+    /**
+     * Keyboard shortcuts of the workspace: undo and redo.
+     *
+     * @param {KeyboardEvent} e event
+     */
+    onKey(e) {
+        if (!this.editable || !(e.ctrlKey || e.metaKey) || e.target.closest('input, textarea')) {
+            return;
+        }
+        if (e.key === 'z' || e.key === 'Z') {
+            e.preventDefault();
+            this.step(e.shiftKey);
+        } else if (e.key === 'y' || e.key === 'Y') {
+            e.preventDefault();
+            this.step(true);
+        }
+    }
+
+    /**
+     * Context for the properties template.
+     *
+     * @returns {object}
+     */
+    inspectorContext() {
+        const sel = this.selection;
+        const label = (n) => t('type_' + n.type) + ' ' + (n.label || n.id);
+        const context = {
+            editable: this.editable,
+            nodes: this.circuit.nodes.map((n) => ({
+                id: n.id, label: label(n), selected: !!sel && sel.type === 'node' && sel.id === n.id,
+            })),
+            hasNode: false,
+            hasWire: false,
+        };
+        if (sel && sel.type === 'wire') {
+            const wire = this.circuit.wires.find((w) => w.id === sel.id);
+            if (wire) {
+                const name = (key) => {
+                    const n = this.node(key.split(':')[0]);
+                    return (n.label || n.id) + ' (' + key.split(':')[1] + ')';
+                };
+                context.hasWire = true;
+                context.wireText = t('wire_selected', {from: name(wire.from), to: name(wire.to)});
+            }
+        } else if (sel) {
+            const node = this.node(sel.id);
+            if (node) {
+                context.hasNode = true;
+                context.node = this.nodeContext(node);
+            }
+        }
+        return context;
+    }
+
+    /**
+     * Properties of one node for the template.
+     *
+     * @param {object} node circuit node
+     * @returns {object}
+     */
+    nodeContext(node) {
+        const pins = pinsOf(node);
+        const sources = [];
+        this.circuit.nodes.forEach((n) => {
+            (pinsOf(n) ? pinsOf(n).outputs : []).forEach((pin) => {
+                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')'});
+            });
+        });
+        const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));
+        const init = node.props && node.props.init !== undefined ? String(node.props.init) : '';
+        const count = (node.props && node.props.inputs) || 2;
+        const value = node.props && node.props.value ? 1 : 0;
+        return {
+            id: node.id,
+            typeLabel: t('type_' + node.type),
+            label: node.label || '',
+            locked: !!node.locked,
+            canEdit: this.editable && !node.locked,
+            hasLabel: node.type !== 'CONST_0' && node.type !== 'CONST_1',
+            hasValue: node.type === 'INPUT' || node.type === 'CLOCK',
+            valueOptions: [0, 1].map((v) => ({value: v, label: String(v), selected: v === value})),
+            hasCount: GATES.includes(node.type),
+            countOptions: [2, 3, 4].map((v) => ({value: v, label: String(v), selected: v === count})),
+            hasInit: SEQUENTIAL.includes(node.type),
+            initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
+                ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),
+            pins: pins && this.editable && !node.locked ? pins.inputs.map((name) => ({
+                name,
+                text: t('connect_pin', name),
+                options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
+                    sources.map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
+            })) : [],
+        };
+    }
+
+    /**
+     * Render the properties panel.
+     */
+    renderInspector() {
+        const token = ++this.token.inspector;
+        Templates.renderForPromise('filter_logiclab/inspector', this.inspectorContext()).then(({html, js}) => {
+            if (token === this.token.inspector) {
+                Templates.replaceNodeContents(this.regions.inspector, html, js);
+            }
+            return;
+        }).catch(Notification.exception);
+    }
+
+    /**
+     * Context for the analysis template.
+     *
+     * @returns {object}
+     */
+    analysisContext() {
+        const table = buildTable(this.circuit);
+        if (!table) {
+            const sequential = this.circuit.nodes.some((n) => SEQUENTIAL.includes(n.type));
+            return {hasTable: false, message: t(sequential ? 'no_table_sequential' : 'no_table_inputs')};
+        }
+        const bits = table.inputs.map((i) => (this.node(i.id).props && this.node(i.id).props.value ? 1 : 0));
+        const current = currentRow(table, bits);
+        const column = Math.min(this.exprOutput, table.outputs.length - 1);
+        const expr = expressions(table, column);
+        return {
+            hasTable: true,
+            inputs: table.inputs,
+            outputs: table.outputs,
+            rows: table.rows.map((row, i) => ({
+                current: i === current,
+                bits: row.bits.map((v) => ({v})),
+                outs: row.outs.map((v) => ({v})),
+            })),
+            outputOptions: table.outputs.map((o, i) => ({value: i, label: o.label, selected: i === column})),
+            sop: expr.sop,
+            pos: expr.pos,
+            minimal: expr.minimal,
+        };
+    }
+
+    /**
+     * Render the truth table and expressions.
+     */
+    renderAnalysis() {
+        if (!this.analyzer) {
+            return;
+        }
+        const token = ++this.token.analysis;
+        Templates.renderForPromise('filter_logiclab/analysis', this.analysisContext()).then(({html, js}) => {
+            if (token === this.token.analysis) {
+                Templates.replaceNodeContents(this.regions.analysis, html, js);
+            }
+            return;
+        }).catch(Notification.exception);
+    }
+}

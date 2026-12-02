@@ -25,7 +25,7 @@
 namespace filter_logiclab;
 
 /**
- * Renders embedded LogicLab circuits (logiclab-embed) into live simulators.
+ * Renders embedded LogicLab circuits (data-logiclab) into live simulators.
  *
  * @package    filter_logiclab
  * @copyright  2026 Boban Blagojević
@@ -33,13 +33,18 @@ namespace filter_logiclab;
  */
 class text_filter extends \core_filters\text_filter {
     /**
-     * Placeholder until the viewer exists (phase 1): returns the text unchanged.
+     * Load the LogicLab viewer AMD module when the text contains an embedded circuit.
      *
      * @param string $text
      * @param array $options
      * @return string
      */
     public function filter($text, array $options = []) {
+        global $PAGE;
+        if (!is_string($text) || strpos($text, 'data-logiclab') === false) {
+            return $text;
+        }
+        $PAGE->requires->js_call_amd('filter_logiclab/viewer', 'init');
         return $text;
     }
 }

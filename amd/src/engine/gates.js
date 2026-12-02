@@ -28,7 +28,7 @@ export const GATES = ['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'];
 export const UNARY = ['NOT', 'BUFFER'];
 export const SEQUENTIAL = ['D_FF', 'T_FF', 'JK_FF', 'SR_LATCH'];
 /** Node types that are not counted as gates. */
-export const NON_GATES = ['INPUT', 'OUTPUT', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
+export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
 /** Optional input pins read 0 when unconnected. */
 export const OPTIONAL_PINS = ['SET', 'RESET'];
 
@@ -47,7 +47,7 @@ const SEQ_PINS = {
  */
 export function pinsOf(node) {
     const t = node.type;
-    if (t === 'INPUT' || t === 'CONST_0' || t === 'CONST_1') {
+    if (t === 'INPUT' || t === 'CLOCK' || t === 'CONST_0' || t === 'CONST_1') {
         return {inputs: [], outputs: ['out']};
     }
     if (t === 'OUTPUT') {

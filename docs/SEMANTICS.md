@@ -15,7 +15,7 @@ Three logic values: `0`, `1`, `X` (unknown: floating input, uninitialised state,
 
 | Type | Input pins | Output pins | Notes |
 |---|---|---|---|
-| `INPUT` | | `out` | value `props.value` (0/1), overridden by test vectors |
+| `INPUT`, `CLOCK` | | `out` | value `props.value` (0/1), overridden by test vectors; `CLOCK` is an `INPUT` that the user interface can pulse or run automatically, the engine treats both alike |
 | `CONST_0`, `CONST_1` | | `out` | |
 | `OUTPUT` | `in` | | observed value = value on `in` |
 | `AND OR NAND NOR XOR XNOR` | `in0` .. `in{n-1}`, `n = props.inputs`, 2..4, default 2 | `out` | |
@@ -88,7 +88,7 @@ All runs start from power-up and use the `id` of nodes (never the label).
 
 ## 7. Structural measures
 
-- `gates`: number of nodes that are not `INPUT`, `OUTPUT`, `CONST_*`, `PROBE`, `TUNNEL`, `NOTE`.
+- `gates`: number of nodes that are not `INPUT`, `CLOCK`, `OUTPUT`, `CONST_*`, `PROBE`, `TUNNEL`, `NOTE`.
   `NOT`, `BUFFER`, flip-flops, latches and (later) MSI blocks each count 1.
 - `depth`: the number of combinational gates on the longest path from an `INPUT`/`CONST`/flip-flop output to an
   `OUTPUT`/flip-flop input. Flip-flops and `SR_LATCH` start and end paths and are not counted. If the

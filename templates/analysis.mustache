@@ -1,0 +1,77 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template filter_logiclab/analysis
+
+    Truth table of a combinational circuit, with the row that matches the switches highlighted, and its Boolean
+    expressions.
+
+    Example context (json):
+    {
+        "hasTable": true,
+        "message": "",
+        "inputs": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+        "outputs": [{"id": "s", "label": "S"}],
+        "rows": [
+            {"current": true, "bits": [{"v": 0}, {"v": 0}], "outs": [{"v": 0}]},
+            {"current": false, "bits": [{"v": 0}, {"v": 1}], "outs": [{"v": 1}]}
+        ],
+        "outputOptions": [{"value": 0, "label": "S", "selected": true}],
+        "sop": "A'·B + A·B'",
+        "pos": "(A + B)·(A' + B')",
+        "minimal": "A'·B + A·B'"
+    }
+}}
+<h3 class="logiclab-heading">{{#str}} analysis, filter_logiclab {{/str}}</h3>
+{{^hasTable}}
+<p class="text-muted">{{message}}</p>
+{{/hasTable}}
+{{#hasTable}}
+<div class="logiclab-table-wrap">
+    <table class="table table-sm logiclab-table">
+        <caption class="sr-only">{{#str}} truth_table, filter_logiclab {{/str}}</caption>
+        <thead>
+            <tr>
+                {{#inputs}}<th scope="col">{{label}}</th>{{/inputs}}
+                {{#outputs}}<th scope="col" class="logiclab-out">{{label}}</th>{{/outputs}}
+            </tr>
+        </thead>
+        <tbody>
+            {{#rows}}
+            <tr {{#current}}class="logiclab-current" aria-current="true"{{/current}}>
+                {{#bits}}<td>{{v}}</td>{{/bits}}
+                {{#outs}}<td class="logiclab-out">{{v}}</td>{{/outs}}
+            </tr>
+            {{/rows}}
+        </tbody>
+    </table>
+</div>
+<label class="logiclab-field">
+    <span>{{#str}} output, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="expr-output">
+        {{#outputOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/outputOptions}}
+    </select>
+</label>
+<dl class="logiclab-expr">
+    <dt>{{#str}} expr_min, filter_logiclab {{/str}}</dt>
+    <dd><code>{{minimal}}</code></dd>
+    <dt>{{#str}} expr_sop, filter_logiclab {{/str}}</dt>
+    <dd><code>{{sop}}</code></dd>
+    <dt>{{#str}} expr_pos, filter_logiclab {{/str}}</dt>
+    <dd><code>{{pos}}</code></dd>
+</dl>
+{{/hasTable}}

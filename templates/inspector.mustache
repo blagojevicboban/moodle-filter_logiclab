@@ -1,0 +1,111 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template filter_logiclab/inspector
+
+    Properties of the selected component or wire, with keyboard-friendly selects to choose the component and to
+    connect its input pins.
+
+    Example context (json):
+    {
+        "editable": true,
+        "nodes": [
+            {"id": "a", "label": "Input switch A", "selected": true},
+            {"id": "g1", "label": "AND gate g1", "selected": false}
+        ],
+        "hasNode": true,
+        "hasWire": false,
+        "node": {
+            "id": "a",
+            "typeLabel": "Input switch",
+            "label": "A",
+            "locked": false,
+            "canEdit": true,
+            "hasLabel": true,
+            "hasValue": true,
+            "valueOptions": [{"value": 0, "label": "0", "selected": true}, {"value": 1, "label": "1", "selected": false}],
+            "hasCount": false,
+            "countOptions": [],
+            "hasInit": false,
+            "initOptions": [],
+            "pins": []
+        }
+    }
+}}
+<h3 class="logiclab-heading">{{#str}} inspector, filter_logiclab {{/str}}</h3>
+<label class="logiclab-field">
+    <span>{{#str}} palette, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="select-node">
+        <option value="">{{#str}} nothing_selected, filter_logiclab {{/str}}</option>
+        {{#nodes}}
+        <option value="{{id}}" {{#selected}}selected{{/selected}}>{{label}}</option>
+        {{/nodes}}
+    </select>
+</label>
+{{#hasWire}}
+<p>{{wireText}}</p>
+{{#editable}}
+<button type="button" class="btn btn-outline-danger btn-sm" data-action="delete">{{#str}} delete, filter_logiclab {{/str}}</button>
+{{/editable}}
+{{/hasWire}}
+{{#hasNode}}
+{{#node}}
+<p class="logiclab-node-type"><strong>{{typeLabel}}</strong></p>
+{{#locked}}<p class="text-muted">{{#str}} locked, filter_logiclab {{/str}}</p>{{/locked}}
+{{#hasLabel}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_label, filter_logiclab {{/str}}</span>
+    <input type="text" class="form-control form-control-sm" data-action="prop-label" value="{{label}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasLabel}}
+{{#hasValue}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_value, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-value">
+        {{#valueOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/valueOptions}}
+    </select>
+</label>
+{{/hasValue}}
+{{#hasCount}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_inputs, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-inputs" {{^canEdit}}disabled{{/canEdit}}>
+        {{#countOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/countOptions}}
+    </select>
+</label>
+{{/hasCount}}
+{{#hasInit}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_init, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-init" {{^canEdit}}disabled{{/canEdit}}>
+        {{#initOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/initOptions}}
+    </select>
+</label>
+{{/hasInit}}
+{{#pins}}
+<label class="logiclab-field">
+    <span>{{text}}</span>
+    <select class="custom-select custom-select-sm" data-action="connect-pin" data-pin="{{name}}">
+        {{#options}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/options}}
+    </select>
+</label>
+{{/pins}}
+{{#canEdit}}
+<button type="button" class="btn btn-outline-danger btn-sm" data-action="delete">{{#str}} delete, filter_logiclab {{/str}}</button>
+{{/canEdit}}
+{{/node}}
+{{/hasNode}}

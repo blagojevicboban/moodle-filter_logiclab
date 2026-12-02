@@ -1,0 +1,272 @@
+.logiclab-embed,
+.logiclab-workspace {
+    --ll-one: #1a9850;
+    --ll-zero: #5b6b7f;
+    --ll-unknown: #e08a00;
+    --ll-line: #8a97a8;
+    --ll-body: rgba(127, 140, 160, 0.14);
+    --ll-select: #0f6cbf;
+}
+
+.logiclab-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+}
+
+.logiclab-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.logiclab-preset {
+    width: auto;
+    max-width: 16rem;
+}
+
+.logiclab-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.logiclab-palette {
+    flex: 0 0 11rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.logiclab-palette-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.logiclab-palette-title {
+    flex: 0 0 100%;
+    font-size: 0.8rem;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+.logiclab-canvas {
+    flex: 1 1 22rem;
+    min-width: 0;
+    min-height: 22rem;
+    border: 1px solid var(--ll-line);
+    border-radius: 6px;
+    background-image: radial-gradient(circle, rgba(127, 140, 160, 0.35) 1px, transparent 1px);
+    background-size: 20px 20px;
+    overflow: hidden;
+}
+
+.logiclab-canvas:focus-visible {
+    outline: 2px solid var(--ll-select);
+    outline-offset: 1px;
+}
+
+.logiclab-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 22rem;
+    touch-action: none;
+    user-select: none;
+}
+
+.logiclab-inspector {
+    flex: 0 0 14rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.logiclab-heading {
+    font-size: 1rem;
+    margin: 0;
+}
+
+.logiclab-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.logiclab-table-wrap {
+    max-height: 18rem;
+    overflow: auto;
+}
+
+.logiclab-workspace .logiclab-table {
+    width: auto;
+    min-width: 18rem;
+    text-align: center;
+    margin-bottom: 0.5rem;
+}
+
+.logiclab-table .logiclab-out {
+    border-left: 1px solid var(--ll-line);
+    font-weight: 600;
+}
+
+.logiclab-table tr.logiclab-current {
+    background: rgba(26, 152, 80, 0.2);
+}
+
+.logiclab-expr dt {
+    font-size: 0.8rem;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+.logiclab-expr dd {
+    margin: 0 0 0.4rem;
+}
+
+.logiclab-status {
+    min-height: 1.4rem;
+    font-size: 0.9rem;
+    color: var(--ll-unknown);
+}
+
+/* Drawing. */
+.logiclab-svg .logiclab-body {
+    fill: var(--ll-body);
+    stroke: var(--ll-line);
+    stroke-width: 2;
+}
+
+.logiclab-svg .logiclab-node {
+    cursor: pointer;
+}
+
+.logiclab-svg .logiclab-node.locked {
+    cursor: default;
+}
+
+.logiclab-svg .logiclab-node.selected .logiclab-body {
+    stroke: var(--ll-select);
+    stroke-width: 3;
+}
+
+.logiclab-svg .switch.v1,
+.logiclab-svg .led.v1 {
+    fill: var(--ll-one);
+    stroke: var(--ll-one);
+}
+
+.logiclab-svg .switch.v0,
+.logiclab-svg .led.v0 {
+    fill: var(--ll-zero);
+    stroke: var(--ll-zero);
+}
+
+.logiclab-svg .switch.vX,
+.logiclab-svg .led.vX {
+    fill: var(--ll-unknown);
+    stroke: var(--ll-unknown);
+    stroke-dasharray: 4 3;
+}
+
+.logiclab-svg .note {
+    fill: rgba(255, 213, 79, 0.25);
+}
+
+.logiclab-svg text {
+    fill: currentcolor;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.logiclab-svg .switch + text,
+.logiclab-svg .led + text,
+.logiclab-svg .logiclab-value {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.logiclab-svg .switch ~ .logiclab-value,
+.logiclab-svg .led ~ .logiclab-value {
+    fill: #fff;
+}
+
+.logiclab-svg .logiclab-label {
+    font-weight: 600;
+}
+
+.logiclab-svg .logiclab-pin-name {
+    font-size: 10px;
+    opacity: 0.8;
+}
+
+.logiclab-svg .logiclab-pin {
+    fill: var(--ll-line);
+    pointer-events: none;
+}
+
+.logiclab-svg .logiclab-pin.v1 {
+    fill: var(--ll-one);
+}
+
+.logiclab-svg .logiclab-pin.v0 {
+    fill: var(--ll-zero);
+}
+
+.logiclab-svg .logiclab-pin.vX {
+    fill: var(--ll-unknown);
+}
+
+.logiclab-svg .logiclab-pin-hit {
+    fill: transparent;
+    cursor: crosshair;
+}
+
+.logiclab-svg .logiclab-pin-hit:hover {
+    fill: rgba(15, 108, 191, 0.25);
+}
+
+.logiclab-svg .logiclab-wire {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.logiclab-svg .logiclab-wire.v1 {
+    stroke: var(--ll-one);
+}
+
+.logiclab-svg .logiclab-wire.v0 {
+    stroke: var(--ll-zero);
+}
+
+.logiclab-svg .logiclab-wire.vX {
+    stroke: var(--ll-unknown);
+    stroke-dasharray: 5 4;
+}
+
+.logiclab-svg .logiclab-wire.selected {
+    stroke-width: 4;
+}
+
+.logiclab-svg .logiclab-wire-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12;
+    cursor: pointer;
+}
+
+.logiclab-svg .logiclab-temp-wire {
+    fill: none;
+    stroke: var(--ll-select);
+    stroke-width: 2;
+    stroke-dasharray: 4 4;
+    pointer-events: none;
+}

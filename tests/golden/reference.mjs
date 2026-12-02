@@ -32,7 +32,7 @@ const SEQ_PINS = {
     SR_LATCH: ['S', 'R'],
 };
 const OPTIONAL = ['SET', 'RESET'];
-const NON_GATES = ['INPUT', 'OUTPUT', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
+const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
 const LIMITS = {nodes: 500, wires: 1000, vectors: 256};
 
 const not = (v) => (v === 'X' ? 'X' : 1 - v);
@@ -43,7 +43,7 @@ const not = (v) => (v === 'X' ? 'X' : 1 - v);
  */
 const pinsOf = (node) => {
     const t = node.type;
-    if (t === 'INPUT' || t === 'CONST_0' || t === 'CONST_1') {
+    if (t === 'INPUT' || t === 'CLOCK' || t === 'CONST_0' || t === 'CONST_1') {
         return {inputs: [], outputs: ['out']};
     }
     if (t === 'OUTPUT') {
@@ -119,7 +119,7 @@ const build = (circuit) => {
     }
     const inputs = new Map();
     for (const node of nodes) {
-        if (node.type === 'INPUT') {
+        if (node.type === 'INPUT' || node.type === 'CLOCK') {
             inputs.set(node.id, (node.props && node.props.value) || 0);
         }
     }
@@ -137,7 +137,7 @@ const powerUp = (sim) => {
         for (const pin of pins.outputs) {
             vals.set(node.id + ':' + pin, 'X');
         }
-        if (node.type === 'INPUT') {
+        if (node.type === 'INPUT' || node.type === 'CLOCK') {
             vals.set(node.id + ':out', sim.inputs.get(node.id));
         } else if (node.type === 'CONST_0') {
             vals.set(node.id + ':out', 0);

@@ -39,6 +39,7 @@ export class Simulator {
         this.byId = new Map();
         let nets = 2;
         const outNet = new Map(); // Pin key "id:pin" -> net index.
+        this.outNet = outNet;
         for (const node of circuit.nodes) {
             const pins = pinsOf(node);
             const rec = {id: node.id, type: node.type, init: node.props && node.props.init, outs: [], ins: [], pinNames: []};
@@ -75,7 +76,7 @@ export class Simulator {
         this.vals[NET_ZERO] = 0;
         this.last = new Int8Array(this.nodes.length).fill(X);
         this.nodes.forEach((rec) => {
-            if (rec.type === 'INPUT') {
+            if (rec.type === 'INPUT' || rec.type === 'CLOCK') {
                 this.vals[rec.outs[0]] = rec.value;
             } else if (rec.type === 'CONST_0') {
                 this.vals[rec.outs[0]] = 0;
@@ -110,6 +111,18 @@ export class Simulator {
      */
     output(id) {
         const v = this.vals[this.nodes[this.byId.get(id)].ins[0]];
+        return v === X ? 'X' : v;
+    }
+
+    /**
+     * Value of an output pin, for drawing wires and pins.
+     *
+     * @param {string} key pin key "node:pin"
+     * @returns {number|string} 0, 1 or 'X'
+     */
+    pin(key) {
+        const net = this.outNet.get(key);
+        const v = net === undefined ? X : this.vals[net];
         return v === X ? 'X' : v;
     }
 
