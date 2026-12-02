@@ -202,7 +202,8 @@ export class Canvas {
             const d = b.x > a.x + 10 ? `M${a.x},${a.y} H${mid} V${b.y} H${b.x}` :
                 `M${a.x},${a.y} H${mid} V${(a.y + b.y) / 2} H${b.x - 12} V${b.y} H${b.x}`;
             const selected = selection && selection.type === 'wire' && selection.id === wire.id;
-            svgEl('path', {'d': d, 'class': 'logiclab-wire ' + valueClass(v) + (selected ? ' selected' : ''),
+            svgEl('path', {'d': d, 'class': 'logiclab-wire ' + valueClass(v) + (selected ? ' selected' : '') +
+                (wire.locked ? ' locked' : ''),
                 'aria-hidden': 'true'}, wires);
             const hit = svgEl('path', {'d': d, 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
             const title = svgEl('title', {}, hit);
@@ -361,7 +362,7 @@ export class Canvas {
             const node = this.circuit.nodes.find((n) => n.id === id);
             const p = this.modelPoint(e);
             this.drag = {kind: 'node', id, startX: p.x, startY: p.y, x: node.x, y: node.y, moved: false,
-                movable: this.options.editable && !node.locked};
+                movable: this.options.editable && (!node.locked || this.options.lockable === true)};
             this.options.onSelect({type: 'node', id});
         } else if (wireEl) {
             this.options.onSelect({type: 'wire', id: wireEl.dataset.wire});

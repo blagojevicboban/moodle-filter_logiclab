@@ -23,6 +23,7 @@
 
 import {validate, analyse} from './circuit';
 import {Simulator} from './simulator';
+import {expressionTable} from './expression';
 
 /**
  * Evaluate every combination of the listed inputs, each from power-up.
@@ -91,6 +92,9 @@ function sequence(sim, run) {
  * @returns {object} result in the shape of the corpus `expected`
  */
 export function runCase(testCase) {
+    if (testCase.run.type === 'expr') {
+        return expressionTable(testCase.run.text, testCase.run.vars);
+    }
     const error = validate(testCase.circuit);
     if (error) {
         return {valid: false, error};

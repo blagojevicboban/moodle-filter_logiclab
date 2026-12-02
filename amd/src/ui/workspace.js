@@ -52,6 +52,8 @@ export class Workspace {
         this.editable = options.editable !== false;
         this.analyzer = options.analyzer !== false;
         this.showPresets = this.editable && options.showPresets !== false;
+        this.lockable = options.lockable === true;
+        this.changeCallback = options.onChange || null;
         this.selection = null;
         this.exprOutput = 0;
         this.token = {inspector: 0, analysis: 0};
@@ -77,8 +79,8 @@ export class Workspace {
             groups: PALETTE.map((g) => ({
                 key: g.key,
                 label: t('group_' + g.key),
-                types: g.types.map((type) => ({type, label: t('type_' + type)})),
-            })),
+                types: g.types.filter((type) => this.isAllowed(type)).map((type) => ({type, label: t('type_' + type)})),
+            })).filter((g) => g.types.length),
             presets: PRESETS.map((p) => ({id: p.id, label: t('preset_' + p.id + '_title'), selected: p.id === this.presetId})),
             uniq: Math.random().toString(36).slice(2, 8),
         };
@@ -95,6 +97,7 @@ export class Workspace {
         });
         this.canvas = new Canvas(this.regions.canvas, {
             editable: this.editable,
+            lockable: this.lockable,
             onToggle: (id) => this.toggle(id),
             onMove: (id, x, y, final) => this.moveNode(id, x, y, final),
             onConnect: (from, to) => this.connect(from, to),
@@ -107,6 +110,34 @@ export class Workspace {
         this.root.addEventListener('keydown', (e) => this.onKey(e));
         this.structureChanged();
         this.canvas.fit();
+    }
+
+    /**
+     * May this component type be added? The circuit can limit the palette with constraints.allowedTypes.
+     *
+     * @param {string} type node type
+     * @returns {boolean}
+     */
+    isAllowed(type) {
+        const allowed = this.circuit.constraints && this.circuit.constraints.allowedTypes;
+        return !Array.isArray(allowed) || allowed.includes(type);
+    }
+
+    /**
+     * Limit the palette to some component types (question authors); an empty list removes the limit.
+     *
+     * @param {string[]} types allowed node types
+     */
+    setAllowedTypes(types) {
+        if (types.length) {
+            this.circuit.constraints = Object.assign({}, this.circuit.constraints, {allowedTypes: types});
+        } else if (this.circuit.constraints) {
+            delete this.circuit.constraints.allowedTypes;
+            if (!Object.keys(this.circuit.constraints).length) {
+                delete this.circuit.constraints;
+            }
+        }
+        this.commit();
     }
 
     /**
@@ -142,6 +173,12 @@ export class Workspace {
         const sim = this.sim;
         this.canvas.render(this.circuit, (key) => sim.pin(key), this.selection);
         this.renderAnalysis();
+        this.root.querySelectorAll('[data-action="add"]').forEach((button) => {
+            button.hidden = !this.isAllowed(button.dataset.type);
+        });
+        if (this.changeCallback) {
+            this.changeCallback(this.getCircuit());
+        }
         this.regions.status.textContent = this.osc ? t('status_oscillation') : '';
         this.root.querySelectorAll('[data-action="undo"]').forEach((b) => {
             b.disabled = !this.history.canUndo();
@@ -280,7 +317,7 @@ export class Workspace {
      */
     nudge(dx, dy) {
         const node = this.selection && this.selection.type === 'node' ? this.node(this.selection.id) : null;
-        if (node && !node.locked) {
+        if (node && (!node.locked || this.lockable)) {
             this.moveNode(node.id, node.x + dx, node.y + dy, true);
         }
     }
@@ -292,6 +329,10 @@ export class Workspace {
      * @param {string} to input pin key "node:pin"
      */
     connect(from, to) {
+        const existing = this.circuit.wires.find((w) => w.to === to);
+        if (existing && existing.locked && !this.lockable) {
+            return;
+        }
         this.circuit.wires = this.circuit.wires.filter((w) => w.to !== to);
         if (from) {
             this.circuit.wires.push({id: this.nextWireId(), from, to});
@@ -322,10 +363,14 @@ export class Workspace {
             return;
         }
         if (sel.type === 'wire') {
+            const wire = this.circuit.wires.find((w) => w.id === sel.id);
+            if (wire && wire.locked && !this.lockable) {
+                return;
+            }
             this.circuit.wires = this.circuit.wires.filter((w) => w.id !== sel.id);
         } else {
             const node = this.node(sel.id);
-            if (!node || node.locked) {
+            if (!node || (node.locked && !this.lockable)) {
                 return;
             }
             this.circuit.nodes = this.circuit.nodes.filter((n) => n.id !== sel.id);
@@ -342,6 +387,9 @@ export class Workspace {
      * @param {string} type node type
      */
     addNode(type) {
+        if (!this.isAllowed(type)) {
+            return;
+        }
         let n = 1;
         const prefix = type.toLowerCase().replace('_', '');
         while (this.node(prefix + n)) {
@@ -484,6 +532,7 @@ export class Workspace {
             'import': () => this.root.querySelector('[data-action="import-file"]').click(),
             'add': () => this.addNode(button.dataset.type),
             'delete': () => this.deleteSelection(),
+            'toggle-wire-lock': () => this.toggleWireLock(),
         };
         if (actions[button.dataset.action]) {
             actions[button.dataset.action]();
@@ -516,6 +565,13 @@ export class Workspace {
                 this.exprOutput = Number(value);
                 this.renderAnalysis();
             },
+            'prop-locked': () => node && this.lockable && this.setProp(node, () => {
+                if (field.checked) {
+                    node.locked = true;
+                } else {
+                    delete node.locked;
+                }
+            }, true),
             'prop-label': () => node && this.setProp(node, () => {
                 node.label = value;
             }),
@@ -544,13 +600,30 @@ export class Workspace {
      *
      * @param {object} node node being edited
      * @param {function(): void} apply the change
+     * @param {boolean} [force] apply even to a locked node (changing the lock itself)
      */
-    setProp(node, apply) {
-        if (node.locked || !this.editable) {
+    setProp(node, apply, force = false) {
+        if ((node.locked && !force && !this.lockable) || !this.editable) {
             return;
         }
         apply();
         this.commit();
+    }
+
+    /**
+     * Lock or unlock the selected wire (question authors only).
+     */
+    toggleWireLock() {
+        const sel = this.selection;
+        const wire = sel && sel.type === 'wire' && this.lockable ? this.circuit.wires.find((w) => w.id === sel.id) : null;
+        if (wire) {
+            if (wire.locked) {
+                delete wire.locked;
+            } else {
+                wire.locked = true;
+            }
+            this.commit();
+        }
     }
 
     /**
@@ -611,6 +684,9 @@ export class Workspace {
                 };
                 context.hasWire = true;
                 context.wireText = t('wire_selected', {from: name(wire.from), to: name(wire.to)});
+                context.wireLocked = !!wire.locked;
+                context.wireLockable = this.lockable;
+                context.wireCanDelete = this.editable && (!wire.locked || this.lockable);
             }
         } else if (sel) {
             const node = this.node(sel.id);
@@ -645,7 +721,8 @@ export class Workspace {
             typeLabel: t('type_' + node.type),
             label: node.label || '',
             locked: !!node.locked,
-            canEdit: this.editable && !node.locked,
+            canEdit: this.editable && (!node.locked || this.lockable),
+            lockable: this.lockable,
             hasLabel: node.type !== 'CONST_0' && node.type !== 'CONST_1',
             hasValue: node.type === 'INPUT' || node.type === 'CLOCK',
             valueOptions: [0, 1].map((v) => ({value: v, label: String(v), selected: v === value})),
@@ -654,8 +731,9 @@ export class Workspace {
             hasInit: SEQUENTIAL.includes(node.type),
             initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
                 ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),
-            pins: pins && this.editable && !node.locked ? pins.inputs.map((name) => ({
+            pins: pins && this.editable ? pins.inputs.map((name) => ({
                 name,
+                fixed: this.circuit.wires.some((w) => w.to === node.id + ':' + name && w.locked) && !this.lockable,
                 text: t('connect_pin', name),
                 options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
                     sources.map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),

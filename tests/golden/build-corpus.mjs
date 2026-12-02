@@ -63,6 +63,16 @@ const analysis = (name, desc, circ, gates, depth, floating) =>
     add(name, desc, circ, {type: 'analysis'}, {valid: true, gates, depth, floating});
 const invalid = (name, desc, circ, error) => add(name, desc, circ, {type: 'validate'}, {valid: false, error});
 const QQ = ['q', 'qn'];
+// Boolean expression cases: rows "01:10" are variable bits and output bits; errors are listed by code.
+const expr = (name, desc, text, vars, outs, list) => add(name, desc, null, {type: 'expr', text, vars},
+    {rows: list.map((s) => {
+        const [i, o] = s.split(':');
+        const row = {in: {}, out: {}};
+        vars.forEach((v, k) => { row.in[v] = Number(i[k]); });
+        outs.forEach((v, k) => { row.out[v] = Number(o[k]); });
+        return row;
+    })});
+const exprError = (name, desc, text, vars, error) => add(name, desc, null, {type: 'expr', text, vars}, {error});
 
 // basic gates
 const basic = circuit('Basic gates', [IN('a'), IN('b'),
@@ -238,6 +248,24 @@ seq('ff-unknown-d', 'Unconnected D samples X', circuit('Open D', [IN('clk'), {id
 seq('ff-unknown-clock', 'Unconnected CLK never triggers an edge', circuit('Open CLK', [IN('d'), {id: 'ff', type: 'D_FF', props: {init: 0}}, OUTN('q')],
     ['d:out>ff:D', 'ff:Q>q:in']), null, ['q'], [st({d: 1}, null, ['q'], '0')]);
 
+expr('expr-xor-and', 'Two statements', 'S = A ^ B; C = A & B', ['A', 'B'], ['S', 'C'], ['00:00', '01:10', '10:10', '11:01']);
+expr('expr-precedence-and-or', 'AND binds tighter than OR', 'Y = A | B & C', ['A', 'B', 'C'], ['Y'],
+    ['000:0', '001:0', '010:0', '011:1', '100:1', '101:1', '110:1', '111:1']);
+expr('expr-precedence-xor-or', 'XOR binds tighter than OR', 'Y = A | B ^ C', ['A', 'B', 'C'], ['Y'],
+    ['000:0', '001:1', '010:1', '011:0', '100:1', '101:1', '110:1', '111:1']);
+expr('expr-alternative-operators', '~ ! + * and parentheses', 'Y = ~(A + B) * !C', ['A', 'B', 'C'], ['Y'],
+    ['000:1', '001:0', '010:0', '011:0', '100:0', '101:0', '110:0', '111:0']);
+expr('expr-constants', 'Constants 0 and 1', 'Y = A & 1 | 0', ['A'], ['Y'], ['0:0', '1:1']);
+expr('expr-double-negation', 'Nested NOT', 'Y = !!A', ['A'], ['Y'], ['0:0', '1:1']);
+expr('expr-newline-statements', 'Statements on separate lines', 'P = A & B\nQ = A | B', ['A', 'B'], ['P', 'Q'],
+    ['00:00', '01:01', '10:01', '11:11']);
+exprError('expr-error-trailing-operator', 'Missing operand', 'Y = A &', ['A'], 'syntax');
+exprError('expr-error-no-assignment', 'No equals sign', 'Y A', ['A'], 'syntax');
+exprError('expr-error-empty', 'Empty text', '  ', ['A'], 'syntax');
+exprError('expr-error-unknown-variable', 'Variable that is not a switch', 'Y = A & Z', ['A'], 'unknown_variable');
+exprError('expr-error-duplicate', 'Same output twice', 'Y = A; Y = !A', ['A'], 'duplicate');
+exprError('expr-error-unbalanced', 'Missing parenthesis', 'Y = (A & B', ['A', 'B'], 'syntax');
+
 const okc = circuit('Valid', [IN('a'), OUTN('y')], ['a:out>y:in']);
 add('valid-ok', 'A valid circuit passes validation', okc, {type: 'validate'}, {valid: true});
 invalid('invalid-schema', 'Wrong schema string', {...okc, schema: 'logiclab-v2'}, 'schema');
@@ -249,6 +277,9 @@ invalid('invalid-multi-driver', 'Two wires into one input pin', circuit('x', [IN
 invalid('invalid-limit-nodes', '501 nodes', circuit('x', Array.from({length: 501}, (_, i) => IN('i' + i)), []), 'limit');
 
 fs.mkdirSync(OUT, {recursive: true});
+for (const old of fs.readdirSync(OUT).filter((f) => f.endsWith('.json'))) {
+    fs.unlinkSync(OUT + '/' + old);
+}
 for (const [f, data] of files) {
     fs.writeFileSync(OUT + '/' + f, JSON.stringify(data, null, 2) + '\n');
 }

@@ -29,12 +29,17 @@
         ],
         "hasNode": true,
         "hasWire": false,
+        "wireText": "",
+        "wireLocked": false,
+        "wireLockable": false,
+        "wireCanDelete": false,
         "node": {
             "id": "a",
             "typeLabel": "Input switch",
             "label": "A",
             "locked": false,
             "canEdit": true,
+            "lockable": false,
             "hasLabel": true,
             "hasValue": true,
             "valueOptions": [{"value": 0, "label": "0", "selected": true}, {"value": 1, "label": "1", "selected": false}],
@@ -58,14 +63,24 @@
 </label>
 {{#hasWire}}
 <p>{{wireText}}</p>
-{{#editable}}
+{{#wireLocked}}<p class="text-muted">{{#str}} wire_locked_note, filter_logiclab {{/str}}</p>{{/wireLocked}}
+{{#wireLockable}}
+<button type="button" class="btn btn-outline-secondary btn-sm" data-action="toggle-wire-lock">{{#str}} wire_lock, filter_logiclab {{/str}}</button>
+{{/wireLockable}}
+{{#wireCanDelete}}
 <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete">{{#str}} delete, filter_logiclab {{/str}}</button>
-{{/editable}}
+{{/wireCanDelete}}
 {{/hasWire}}
 {{#hasNode}}
 {{#node}}
 <p class="logiclab-node-type"><strong>{{typeLabel}}</strong></p>
-{{#locked}}<p class="text-muted">{{#str}} locked, filter_logiclab {{/str}}</p>{{/locked}}
+{{#locked}}{{^lockable}}<p class="text-muted">{{#str}} locked, filter_logiclab {{/str}}</p>{{/lockable}}{{/locked}}
+{{#lockable}}
+<label class="logiclab-field logiclab-check">
+    <input type="checkbox" data-action="prop-locked" {{#locked}}checked{{/locked}}>
+    <span>{{#str}} prop_locked, filter_logiclab {{/str}}</span>
+</label>
+{{/lockable}}
 {{#hasLabel}}
 <label class="logiclab-field">
     <span>{{#str}} prop_label, filter_logiclab {{/str}}</span>
@@ -99,7 +114,7 @@
 {{#pins}}
 <label class="logiclab-field">
     <span>{{text}}</span>
-    <select class="custom-select custom-select-sm" data-action="connect-pin" data-pin="{{name}}">
+    <select class="custom-select custom-select-sm" data-action="connect-pin" data-pin="{{name}}" {{#fixed}}disabled{{/fixed}}>
         {{#options}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/options}}
     </select>
 </label>

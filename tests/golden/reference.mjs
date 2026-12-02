@@ -393,7 +393,61 @@ const analyse = (circuit) => {
  * @param {object} testCase golden case {circuit, run}
  * @returns {object} result in the shape of `expected`
  */
+/**
+ * Independent evaluation of expression cases: the text is translated to JavaScript, whose bitwise operators have
+ * exactly the precedence of the LogicLab grammar (AND, then XOR, then OR).
+ *
+ * @param {{text: string, vars: string[]}} run expression run
+ * @returns {object} rows or error
+ */
+const runExpression = (run) => {
+    const parts = run.text.split(/[;\n]/).map((p) => p.trim()).filter((p) => p !== '');
+    if (!parts.length || run.text.length > 1000) {
+        return {error: 'syntax'};
+    }
+    const names = [];
+    const bodies = [];
+    for (const part of parts) {
+        const m = part.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=([^=]+)$/);
+        if (!m || /[^A-Za-z0-9_!~&*^|+()\s01]/.test(m[2])) {
+            return {error: 'syntax'};
+        }
+        if (names.includes(m[1])) {
+            return {error: 'duplicate'};
+        }
+        names.push(m[1]);
+        bodies.push(m[2].replace(/~/g, '!').replace(/\*/g, '&').replace(/\+/g, '|'));
+    }
+    const used = new Set(bodies.flatMap((b) => b.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []));
+    if ([...used].some((u) => !run.vars.includes(u))) {
+        return {error: 'unknown_variable'};
+    }
+    let fns;
+    try {
+        fns = bodies.map((b) => new Function(...run.vars, 'return Number(' + b + ');'));
+    } catch (e) {
+        return {error: 'syntax'};
+    }
+    const rows = [];
+    const n = run.vars.length;
+    for (let i = 0; i < Math.pow(2, n); i++) {
+        const values = run.vars.map((_, idx) => Math.floor(i / Math.pow(2, n - 1 - idx)) % 2);
+        const row = {'in': {}, out: {}};
+        run.vars.forEach((v, idx) => {
+            row.in[v] = values[idx];
+        });
+        names.forEach((name, k) => {
+            row.out[name] = fns[k](...values);
+        });
+        rows.push(row);
+    }
+    return {rows};
+};
+
 export const runCase = (testCase) => {
+    if (testCase.run.type === 'expr') {
+        return runExpression(testCase.run);
+    }
     const error = validate(testCase.circuit);
     if (error) {
         return {valid: false, error};
