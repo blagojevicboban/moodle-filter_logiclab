@@ -28,6 +28,8 @@ import {History} from './history';
 import {PRESETS, getPreset} from './presets';
 import {sizeOf, GRID} from './geometry';
 import {t} from './strings';
+import {download, downloadSvg, downloadPng} from './exporter';
+import {toVerilog} from '../engine/verilog';
 import {Simulator} from '../engine/simulator';
 import {Waveform} from '../engine/waveform';
 import {drawTiming} from './timing';
@@ -599,6 +601,9 @@ export class Workspace {
             },
             'reset': () => this.resetCircuit(),
             'export': () => this.exportJson(),
+            'export-svg': () => downloadSvg(this.canvas.svg, 'logiclab-circuit'),
+            'export-png': () => downloadPng(this.canvas.svg, 'logiclab-circuit').catch(Notification.exception),
+            'export-verilog': () => download(new Blob([toVerilog(this.circuit)], {type: 'text/plain'}), 'logiclab-circuit.v'),
             'import': () => this.root.querySelector('[data-action="import-file"]').click(),
             'add': () => this.addNode(button.dataset.type),
             'delete': () => this.deleteSelection(),
