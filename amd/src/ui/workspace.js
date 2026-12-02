@@ -29,13 +29,15 @@ import {PRESETS, getPreset} from './presets';
 import {sizeOf, GRID} from './geometry';
 import {t} from './strings';
 import {Simulator} from '../engine/simulator';
+import {Waveform} from '../engine/waveform';
+import {drawTiming} from './timing';
 import {validate} from '../engine/circuit';
 import {GATES, SEQUENTIAL, pinsOf} from '../engine/gates';
-import {buildTable, expressions, currentRow} from '../engine/analyzer';
+import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer';
 
 const PALETTE = [
     {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1']},
-    {key: 'outputs', types: ['OUTPUT']},
+    {key: 'outputs', types: ['OUTPUT', 'SEVEN_SEG']},
     {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER']},
     {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
     {key: 'other', types: ['NOTE']},
@@ -59,6 +61,9 @@ export class Workspace {
         this.token = {inspector: 0, analysis: 0};
         this.timer = null;
         this.osc = false;
+        this.stepMode = false;
+        this.wave = new Waveform();
+        this.stepCount = 0;
         this.presetId = options.preset || '';
         const start = options.circuit || getPreset(this.presetId) || getPreset(PRESETS[0].id);
         this.circuit = start;
@@ -81,7 +86,12 @@ export class Workspace {
                 label: t('group_' + g.key),
                 types: g.types.filter((type) => this.isAllowed(type)).map((type) => ({type, label: t('type_' + type)})),
             })).filter((g) => g.types.length),
-            presets: PRESETS.map((p) => ({id: p.id, label: t('preset_' + p.id + '_title'), selected: p.id === this.presetId})),
+            presetGroups: [...new Set(PRESETS.map((p) => p.group))].map((group) => ({
+                label: t('group_' + group),
+                presets: PRESETS.filter((p) => p.group === group).map((p) => ({
+                    id: p.id, label: t('preset_' + p.id + '_title'), selected: p.id === this.presetId,
+                })),
+            })),
             uniq: Math.random().toString(36).slice(2, 8),
         };
         try {
@@ -92,7 +102,7 @@ export class Workspace {
             return;
         }
         this.regions = {};
-        ['canvas', 'inspector', 'analysis', 'status'].forEach((name) => {
+        ['canvas', 'inspector', 'analysis', 'status', 'timing'].forEach((name) => {
             this.regions[name] = this.root.querySelector(`[data-region="${name}"]`);
         });
         this.canvas = new Canvas(this.regions.canvas, {
@@ -162,6 +172,8 @@ export class Workspace {
     structureChanged() {
         this.sim = new Simulator(this.circuit);
         this.osc = false;
+        this.wave.clear();
+        this.wave.record(this.sim, this.circuit);
         this.refresh();
         this.renderInspector();
     }
@@ -173,6 +185,9 @@ export class Workspace {
         const sim = this.sim;
         this.canvas.render(this.circuit, (key) => sim.pin(key), this.selection);
         this.renderAnalysis();
+        if (this.regions.timing) {
+            drawTiming(this.regions.timing, this.wave, this.circuit);
+        }
         this.root.querySelectorAll('[data-action="add"]').forEach((button) => {
             button.hidden = !this.isAllowed(button.dataset.type);
         });
@@ -214,9 +229,54 @@ export class Workspace {
         node.props = node.props || {};
         node.props.value = node.props.value ? 0 : 1;
         this.sim.setInput(id, node.props.value);
-        this.osc = this.sim.settle();
+        if (this.stepMode) {
+            this.stepCount = 0;
+        } else {
+            this.osc = this.sim.settle();
+        }
+        this.wave.record(this.sim, this.circuit);
         this.refresh();
         this.renderInspector();
+    }
+
+    /**
+     * Switch the step-by-step mode on or off.
+     */
+    toggleStepMode() {
+        this.stepMode = !this.stepMode;
+        this.stepCount = 0;
+        this.root.querySelectorAll('[data-action="step-mode"]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(this.stepMode));
+        });
+        this.root.querySelectorAll('[data-action="step-next"]').forEach((b) => {
+            b.hidden = !this.stepMode;
+        });
+        if (!this.stepMode) {
+            this.osc = this.sim.settle();
+            this.refresh();
+        }
+    }
+
+    /**
+     * One delta: the signals move one gate further.
+     */
+    stepOnce() {
+        if (!this.stepMode) {
+            return;
+        }
+        const changed = this.sim.step();
+        this.stepCount++;
+        if (changed) {
+            this.wave.record(this.sim, this.circuit);
+        }
+        this.refresh();
+        let message = t('status_step', this.stepCount);
+        if (!changed) {
+            message = t('status_stable', this.stepCount - 1);
+        } else if (this.stepCount > this.sim.limit) {
+            message = t('status_step_limit');
+        }
+        this.regions.status.textContent = message;
     }
 
     /**
@@ -226,10 +286,12 @@ export class Workspace {
         this.circuit.nodes.filter((n) => n.type === 'CLOCK').forEach((n) => {
             this.sim.setInput(n.id, 1);
             this.osc = this.sim.settle() || this.osc;
+            this.wave.record(this.sim, this.circuit);
             this.sim.setInput(n.id, 0);
             this.osc = this.sim.settle() || this.osc;
             n.props = n.props || {};
             n.props.value = 0;
+            this.wave.record(this.sim, this.circuit);
         });
         this.refresh();
     }
@@ -249,6 +311,7 @@ export class Workspace {
                 this.sim.setInput(n.id, n.props.value);
                 this.osc = this.sim.settle() || this.osc;
             });
+            this.wave.record(this.sim, this.circuit);
             this.refresh();
         }, CLOCK_HALF_PERIOD);
         this.root.querySelectorAll('[data-action="auto-clock"]').forEach((b) => b.setAttribute('aria-pressed', 'true'));
@@ -527,6 +590,13 @@ export class Workspace {
             'fit': () => this.canvas.fit(),
             'tick': () => this.tick(),
             'auto-clock': () => this.toggleAutoClock(),
+            'step-mode': () => this.toggleStepMode(),
+            'step-next': () => this.stepOnce(),
+            'clear-timing': () => {
+                this.wave.clear();
+                this.wave.record(this.sim, this.circuit);
+                this.refresh();
+            },
             'reset': () => this.resetCircuit(),
             'export': () => this.exportJson(),
             'import': () => this.root.querySelector('[data-action="import-file"]').click(),
@@ -782,6 +852,7 @@ export class Workspace {
             sop: expr.sop,
             pos: expr.pos,
             minimal: expr.minimal,
+            kmap: karnaugh(table, column),
         };
     }
 

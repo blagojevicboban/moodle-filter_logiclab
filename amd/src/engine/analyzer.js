@@ -27,6 +27,8 @@ import {validate, analyse} from './circuit';
 import {runCase} from './runner';
 
 export const MAX_TABLE_INPUTS = 6;
+export const MAX_KARNAUGH_INPUTS = 4;
+const GRAY = [null, ['0', '1'], ['00', '01', '11', '10']];
 
 /**
  * Label of a node for display.
@@ -253,4 +255,56 @@ export function expressions(table, column) {
         minimal = minimize(ones, unknown, n).map((p) => productTerm(p, labels)).join(' + ');
     }
     return {sop, pos, minimal};
+}
+
+/**
+ * Karnaugh map of one output with the groups of the minimal sum of products (2 to 4 variables).
+ *
+ * @param {object} table result of buildTable
+ * @param {number} column index of the output
+ * @returns {{rowVars: string, colVars: string, colCodes: string[], rows: object[], terms: object[]}|null} null when the
+ *     table has fewer than 2 or more than 4 inputs
+ */
+export function karnaugh(table, column) {
+    const labels = table.inputs.map((i) => i.label);
+    const n = labels.length;
+    if (n < 2 || n > MAX_KARNAUGH_INPUTS) {
+        return null;
+    }
+    const rowBits = Math.floor(n / 2);
+    const colBits = n - rowBits;
+    const rowCodes = GRAY[rowBits];
+    const colCodes = GRAY[colBits];
+    const ones = [];
+    const unknown = [];
+    table.rows.forEach((row, index) => {
+        if (row.outs[column] === 1) {
+            ones.push(index);
+        } else if (row.outs[column] !== 0) {
+            unknown.push(index);
+        }
+    });
+    const everything = ones.length > 0 && ones.length + unknown.length === table.rows.length;
+    const implicants = everything ? ['-'.repeat(n)] : minimize(ones, unknown, n);
+    const terms = implicants.map((p, index) => ({index, cls: 'g' + (index % 6), text: productTerm(p, labels)}));
+    const rows = rowCodes.map((rowCode) => ({
+        code: rowCode,
+        cells: colCodes.map((colCode) => {
+            const index = parseInt(rowCode + colCode, 2);
+            const groups = [];
+            implicants.forEach((p, k) => {
+                if (covers(p, index, n)) {
+                    groups.push({cls: 'g' + (k % 6)});
+                }
+            });
+            return {v: table.rows[index].outs[column], groups, first: groups.length ? groups[0].cls : ''};
+        }),
+    }));
+    return {
+        rowVars: labels.slice(0, rowBits).join(''),
+        colVars: labels.slice(rowBits).join(''),
+        colCodes,
+        rows,
+        terms,
+    };
 }

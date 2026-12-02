@@ -46,6 +46,9 @@ export function sizeOf(node) {
     if (t === 'NOTE') {
         return {w: 120, h: 40};
     }
+    if (t === 'SEVEN_SEG') {
+        return {w: 80, h: 140};
+    }
     return {w: 40, h: 40};
 }
 

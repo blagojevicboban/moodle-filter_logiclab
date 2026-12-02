@@ -115,6 +115,19 @@ export class Simulator {
     }
 
     /**
+     * Value that reaches an input pin.
+     *
+     * @param {string} id node id
+     * @param {string} pin input pin name
+     * @returns {number|string} 0, 1 or 'X'
+     */
+    inputPin(id, pin) {
+        const rec = this.nodes[this.byId.get(id)];
+        const v = this.vals[rec.ins[rec.pinNames.indexOf(pin)]];
+        return v === X ? 'X' : v;
+    }
+
+    /**
      * Value of an output pin, for drawing wires and pins.
      *
      * @param {string} key pin key "node:pin"
@@ -158,6 +171,23 @@ export class Simulator {
                 next[rec.outs[1]] = not(q);
             }
         }
+    }
+
+    /**
+     * One delta only, for step-by-step teaching: the signals move one gate further.
+     *
+     * @returns {boolean} true when something changed (the circuit is not stable yet)
+     */
+    step() {
+        const next = new Int8Array(this.vals.length);
+        const lastNext = new Int8Array(this.last.length);
+        next.set(this.vals);
+        lastNext.set(this.last);
+        this.delta(this.vals, next, this.last, lastNext);
+        const changed = !(equal(next, this.vals) && equal(lastNext, this.last));
+        this.vals = next;
+        this.last = lastNext;
+        return changed;
     }
 
     /**

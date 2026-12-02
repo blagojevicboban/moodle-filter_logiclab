@@ -32,7 +32,7 @@ const SEQ_PINS = {
     SR_LATCH: ['S', 'R'],
 };
 const OPTIONAL = ['SET', 'RESET'];
-const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
+const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE'];
 const LIMITS = {nodes: 500, wires: 1000, vectors: 256};
 
 const not = (v) => (v === 'X' ? 'X' : 1 - v);
@@ -48,6 +48,9 @@ const pinsOf = (node) => {
     }
     if (t === 'OUTPUT') {
         return {inputs: ['in'], outputs: []};
+    }
+    if (t === 'SEVEN_SEG') {
+        return {inputs: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], outputs: []};
     }
     if (GATES.includes(t)) {
         const n = (node.props && node.props.inputs) || 2;

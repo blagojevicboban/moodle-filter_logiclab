@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Built-in laboratory exercises (the first twelve presets of the plan). Titles and descriptions are language
+ * Built-in laboratory exercises (the 27 presets of the plan). Titles and descriptions are language
  * strings named preset_<id>_title and preset_<id>_desc.
  *
  * @module     filter_logiclab/ui/presets
@@ -23,6 +23,7 @@
  */
 
 import {autoLayout} from './layout';
+import {minimize} from '../engine/analyzer';
 
 const inp = (id, label, value = 0) => ({id, type: 'INPUT', label, props: {value}});
 const clk = (id, label) => ({id, type: 'CLOCK', label, props: {value: 0}});
@@ -59,6 +60,121 @@ function build(id, nodes, wires) {
  */
 const fan = (from, targets) => targets.map((t) => from + '>' + t);
 
+
+/**
+ * A chain of OR gates (four inputs at most each) that sums a list of sources.
+ *
+ * @param {string} prefix id prefix of the gates
+ * @param {string[]} sources output pin keys to combine
+ * @param {object[]} nodes node list to append to
+ * @param {string[]} wires wire list to append to
+ * @returns {string} output pin key of the sum
+ */
+function orTree(prefix, sources, nodes, wires) {
+    let level = sources.slice();
+    let n = 0;
+    while (level.length > 1) {
+        const next = [];
+        for (let i = 0; i < level.length; i += 4) {
+            const group = level.slice(i, i + 4);
+            if (group.length === 1) {
+                next.push(group[0]);
+                continue;
+            }
+            const id = prefix + (n++);
+            nodes.push(gate(id, 'OR', group.length > 2 ? group.length : 0));
+            group.forEach((src, k) => wires.push(src + '>' + id + ':in' + k));
+            next.push(id + ':out');
+        }
+        level = next;
+    }
+    return level[0];
+}
+
+/** Segments a to g of the digits 0 to 9 on a seven-segment display. */
+const DIGITS = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011', '1011111', '1110000', '1111111', '1111011'];
+
+/**
+ * BCD to seven-segment decoder, minimised with Quine-McCluskey (codes 10 to 15 are don't cares).
+ *
+ * @returns {object} logiclab-v1 circuit
+ */
+function bcdToSegments() {
+    const nodes = [inp('d3', 'D3'), inp('d2', 'D2'), inp('d1', 'D1'), inp('d0', 'D0')];
+    const wires = [];
+    ['d3', 'd2', 'd1', 'd0'].forEach((id) => {
+        nodes.push(gate('n' + id, 'NOT'));
+        wires.push(id + ':out>n' + id + ':in0');
+    });
+    nodes.push({id: 'seg', type: 'SEVEN_SEG'});
+    const terms = new Map();
+    'abcdefg'.split('').forEach((segment, s) => {
+        const ones = [];
+        for (let digit = 0; digit < 10; digit++) {
+            if (DIGITS[digit][s] === '1') {
+                ones.push(digit);
+            }
+        }
+        const sources = minimize(ones, [10, 11, 12, 13, 14, 15], 4).map((implicant) => {
+            if (!terms.has(implicant)) {
+                const literals = [];
+                [...implicant].forEach((c, i) => {
+                    if (c !== '-') {
+                        literals.push((c === '1' ? 'd' : 'nd') + (3 - i) + ':out');
+                    }
+                });
+                if (literals.length === 1) {
+                    terms.set(implicant, literals[0]);
+                } else {
+                    const id = 'and' + terms.size;
+                    nodes.push(gate(id, 'AND', literals.length > 2 ? literals.length : 0));
+                    literals.forEach((src, k) => wires.push(src + '>' + id + ':in' + k));
+                    terms.set(implicant, id + ':out');
+                }
+            }
+            return terms.get(implicant);
+        });
+        wires.push(orTree('or' + segment, sources, nodes, wires) + '>seg:' + segment);
+    });
+    return build('p15_bcd_7seg', nodes, wires);
+}
+
+/**
+ * N-bit ripple-carry adder from full adders.
+ *
+ * @param {string} id preset id
+ * @param {number} bits number of bits
+ * @returns {object} logiclab-v1 circuit
+ */
+function rippleAdder(id, bits) {
+    const nodes = [];
+    const wires = [];
+    for (let i = 0; i < bits; i++) {
+        nodes.push(inp('a' + i, 'A' + i));
+    }
+    for (let i = 0; i < bits; i++) {
+        nodes.push(inp('b' + i, 'B' + i));
+    }
+    nodes.push(inp('cin', 'Cin'));
+    let carry = 'cin:out';
+    for (let i = 0; i < bits; i++) {
+        nodes.push(gate('x' + i, 'XOR'), gate('s' + i, 'XOR'), gate('g' + i, 'AND'), gate('p' + i, 'AND'), gate('c' + i, 'OR'));
+        wires.push('a' + i + ':out>x' + i + ':in0', 'b' + i + ':out>x' + i + ':in1', 'x' + i + ':out>s' + i + ':in0',
+            carry + '>s' + i + ':in1', 'a' + i + ':out>g' + i + ':in0', 'b' + i + ':out>g' + i + ':in1',
+            'x' + i + ':out>p' + i + ':in0', carry + '>p' + i + ':in1',
+            'g' + i + ':out>c' + i + ':in0', 'p' + i + ':out>c' + i + ':in1');
+        carry = 'c' + i + ':out';
+    }
+    nodes.push(out('cout', 'Cout'));
+    wires.push(carry + '>cout:in');
+    for (let i = bits - 1; i >= 0; i--) {
+        nodes.push(out('o' + i, 'S' + i));
+        wires.push('s' + i + ':out>o' + i + ':in');
+    }
+    return build(id, nodes, wires);
+}
+
+/* eslint-disable max-len */
 const BUILDERS = {
     'p01_basic_gates': () => build('p01_basic_gates',
         [inp('a', 'A'), inp('b', 'B'), gate('g_and', 'AND'), gate('g_or', 'OR'), gate('g_not', 'NOT'),
@@ -127,7 +243,82 @@ const BUILDERS = {
         ['sin:out>f0:D', 'f0:Q>f1:D', 'f1:Q>f2:D', 'f2:Q>f3:D',
             ...fan('clk:out', ['f0:CLK', 'f1:CLK', 'f2:CLK', 'f3:CLK']),
             'f0:Q>q0:in', 'f1:Q>q1:in', 'f2:Q>q2:in', 'f3:Q>q3:in']),
+
+    'p09_adder_2bit': () => build('p09_adder_2bit',
+        [inp('a1', 'A1'), inp('a0', 'A0'), inp('b1', 'B1'), inp('b0', 'B0'), gate('x0', 'XOR'), gate('c0', 'AND'), gate('x1', 'XOR'),
+            gate('s1g', 'XOR'), gate('g1', 'AND'), gate('p1', 'AND'), gate('c1', 'OR'), out('cout', 'Cout'), out('s1', 'S1'),
+            out('s0', 'S0')],
+        ['a0:out>x0:in0', 'b0:out>x0:in1', 'a0:out>c0:in0', 'b0:out>c0:in1', 'a1:out>x1:in0', 'b1:out>x1:in1',
+            'x1:out>s1g:in0', 'c0:out>s1g:in1', 'a1:out>g1:in0', 'b1:out>g1:in1', 'x1:out>p1:in0', 'c0:out>p1:in1',
+            'g1:out>c1:in0', 'p1:out>c1:in1', 'c1:out>cout:in', 's1g:out>s1:in', 'x0:out>s0:in']),
+    'p10_adder_4bit': () => rippleAdder('p10_adder_4bit', 4),
+    'p11_comparator_2bit': () => build('p11_comparator_2bit',
+        [inp('a1', 'A1'), inp('a0', 'A0'), inp('b1', 'B1'), inp('b0', 'B0'), gate('eq1', 'XNOR'), gate('eq0', 'XNOR'),
+            gate('nb1', 'NOT'), gate('nb0', 'NOT'), gate('na1', 'NOT'), gate('na0', 'NOT'), gate('gt1', 'AND'), gate('gt0', 'AND', 3),
+            gate('gt', 'OR'), gate('lt1', 'AND'), gate('lt0', 'AND', 3), gate('lt', 'OR'), gate('eq', 'AND'),
+            out('ogt', 'A > B'), out('oeq', 'A = B'), out('olt', 'A < B')],
+        ['a1:out>eq1:in0', 'b1:out>eq1:in1', 'a0:out>eq0:in0', 'b0:out>eq0:in1', 'b1:out>nb1:in0', 'b0:out>nb0:in0',
+            'a1:out>na1:in0', 'a0:out>na0:in0', 'a1:out>gt1:in0', 'nb1:out>gt1:in1', 'eq1:out>gt0:in0', 'a0:out>gt0:in1',
+            'nb0:out>gt0:in2', 'gt1:out>gt:in0', 'gt0:out>gt:in1', 'na1:out>lt1:in0', 'b1:out>lt1:in1', 'eq1:out>lt0:in0',
+            'na0:out>lt0:in1', 'b0:out>lt0:in2', 'lt1:out>lt:in0', 'lt0:out>lt:in1', 'eq1:out>eq:in0', 'eq0:out>eq:in1',
+            'gt:out>ogt:in', 'eq:out>oeq:in', 'lt:out>olt:in']),
+    'p13_mux_4to1': () => build('p13_mux_4to1',
+        [inp('d0', 'D0'), inp('d1', 'D1', 1), inp('d2', 'D2'), inp('d3', 'D3', 1), inp('s1', 'S1'), inp('s0', 'S0'),
+            gate('ns1', 'NOT'), gate('ns0', 'NOT'), gate('t0', 'AND', 3), gate('t1', 'AND', 3), gate('t2', 'AND', 3), gate('t3', 'AND', 3),
+            gate('y', 'OR', 4), out('oy', 'Y')],
+        ['s1:out>ns1:in0', 's0:out>ns0:in0', 'd0:out>t0:in0', 'ns1:out>t0:in1', 'ns0:out>t0:in2', 'd1:out>t1:in0', 'ns1:out>t1:in1',
+            's0:out>t1:in2', 'd2:out>t2:in0', 's1:out>t2:in1', 'ns0:out>t2:in2', 'd3:out>t3:in0', 's1:out>t3:in1', 's0:out>t3:in2',
+            't0:out>y:in0', 't1:out>y:in1', 't2:out>y:in2', 't3:out>y:in3', 'y:out>oy:in']),
+    'p14_decoder_2to4': () => build('p14_decoder_2to4',
+        [inp('a1', 'A1'), inp('a0', 'A0'), inp('en', 'EN', 1), gate('na1', 'NOT'), gate('na0', 'NOT'), gate('d0', 'AND', 3),
+            gate('d1', 'AND', 3), gate('d2', 'AND', 3), gate('d3', 'AND', 3), out('y0', 'Y0'), out('y1', 'Y1'), out('y2', 'Y2'),
+            out('y3', 'Y3')],
+        ['a1:out>na1:in0', 'a0:out>na0:in0', 'en:out>d0:in0', 'na1:out>d0:in1', 'na0:out>d0:in2', 'en:out>d1:in0', 'na1:out>d1:in1',
+            'a0:out>d1:in2', 'en:out>d2:in0', 'a1:out>d2:in1', 'na0:out>d2:in2', 'en:out>d3:in0', 'a1:out>d3:in1', 'a0:out>d3:in2',
+            'd0:out>y0:in', 'd1:out>y1:in', 'd2:out>y2:in', 'd3:out>y3:in']),
+    'p15_bcd_7seg': () => bcdToSegments(),
+    'p16_majority': () => build('p16_majority',
+        [inp('a', 'A'), inp('b', 'B'), inp('c', 'C'), gate('ab', 'AND'), gate('bc', 'AND'), gate('ac', 'AND'), gate('m', 'OR', 3),
+            out('y', 'Y')],
+        ['a:out>ab:in0', 'b:out>ab:in1', 'b:out>bc:in0', 'c:out>bc:in1', 'a:out>ac:in0', 'c:out>ac:in1', 'ab:out>m:in0',
+            'bc:out>m:in1', 'ac:out>m:in2', 'm:out>y:in']),
+    'p19_jk_flip_flop': () => build('p19_jk_flip_flop',
+        [inp('j', 'J'), inp('k', 'K'), clk('clk', 'CLK'), flop('ff', 'JK_FF', 0), out('q', 'Q'), out('qn', 'Q\u0305')],
+        ['j:out>ff:J', 'k:out>ff:K', 'clk:out>ff:CLK', 'ff:Q>q:in', 'ff:QN>qn:in']),
+    'p20_ripple_counter_2bit': () => build('p20_ripple_counter_2bit',
+        [clk('clk', 'CLK'), flop('f0', 'D_FF', 0), flop('f1', 'D_FF', 0), out('q1', 'Q1'), out('q0', 'Q0')],
+        ['f0:QN>f0:D', 'clk:out>f0:CLK', 'f1:QN>f1:D', 'f0:QN>f1:CLK', 'f1:Q>q1:in', 'f0:Q>q0:in']),
+    'p21_sync_counter_3bit': () => build('p21_sync_counter_3bit',
+        [clk('clk', 'CLK'), flop('f0', 'D_FF', 0), flop('f1', 'D_FF', 0), flop('f2', 'D_FF', 0), gate('n0', 'NOT'), gate('x1', 'XOR'),
+            gate('c1', 'AND'), gate('x2', 'XOR'), out('q2', 'Q2'), out('q1', 'Q1'), out('q0', 'Q0')],
+        ['f0:Q>n0:in0', 'n0:out>f0:D', 'f1:Q>x1:in0', 'f0:Q>x1:in1', 'x1:out>f1:D', 'f1:Q>c1:in0', 'f0:Q>c1:in1', 'f2:Q>x2:in0',
+            'c1:out>x2:in1', 'x2:out>f2:D', ...fan('clk:out', ['f0:CLK', 'f1:CLK', 'f2:CLK']), 'f2:Q>q2:in', 'f1:Q>q1:in', 'f0:Q>q0:in']),
+    'p23_code_lock': () => build('p23_code_lock',
+        [inp('b3', 'B3'), inp('b2', 'B2'), inp('b1', 'B1'), inp('b0', 'B0'), {id: 'k3', type: 'CONST_1'}, {id: 'k2', type: 'CONST_0'},
+            {id: 'k1', type: 'CONST_1'}, {id: 'k0', type: 'CONST_0'}, gate('e3', 'XNOR'), gate('e2', 'XNOR'), gate('e1', 'XNOR'),
+            gate('e0', 'XNOR'), gate('all', 'AND', 4), out('open', 'OPEN')],
+        ['b3:out>e3:in0', 'k3:out>e3:in1', 'b2:out>e2:in0', 'k2:out>e2:in1', 'b1:out>e1:in0', 'k1:out>e1:in1', 'b0:out>e0:in0',
+            'k0:out>e0:in1', 'e3:out>all:in0', 'e2:out>all:in1', 'e1:out>all:in2', 'e0:out>all:in3', 'all:out>open:in']),
+    'p24_traffic_light': () => build('p24_traffic_light',
+        [clk('clk', 'CLK'), flop('f0', 'D_FF', 0), flop('f1', 'D_FF', 0), gate('n0', 'NOT'), gate('x1', 'XOR'), gate('g', 'NOR'),
+            out('r', 'R'), out('y', 'Y'), out('green', 'G')],
+        ['f0:Q>n0:in0', 'n0:out>f0:D', 'f1:Q>x1:in0', 'f0:Q>x1:in1', 'x1:out>f1:D', ...fan('clk:out', ['f0:CLK', 'f1:CLK']),
+            'f1:Q>g:in0', 'f0:Q>g:in1', 'f1:Q>r:in', 'f0:Q>y:in', 'g:out>green:in']),
+    'p25_alarm': () => build('p25_alarm',
+        [inp('arm', 'ARM', 1), inp('door', 'DOOR'), inp('window', 'WINDOW'), inp('reset', 'RESET', 1), gate('or1', 'OR'), gate('and1', 'AND'),
+            gate('n1', 'NOR'), gate('n2', 'NOR'), out('alarm', 'ALARM')],
+        ['door:out>or1:in0', 'window:out>or1:in1', 'arm:out>and1:in0', 'or1:out>and1:in1', 'reset:out>n1:in0', 'n2:out>n1:in1',
+            'and1:out>n2:in0', 'n1:out>n2:in1', 'n1:out>alarm:in']),
+    'p26_fix_full_adder': () => build('p26_fix_full_adder',
+        [inp('a', 'A'), inp('b', 'B'), inp('cin', 'Cin'), gate('x1', 'XOR'), gate('x2', 'OR'), gate('a1', 'AND'), gate('a2', 'AND'),
+            gate('o1', 'AND'), out('s', 'S'), out('cout', 'Cout')],
+        [...fan('a:out', ['x1:in0', 'a1:in0']), ...fan('b:out', ['x1:in1', 'a1:in1']), ...fan('x1:out', ['x2:in0', 'a2:in0']),
+            ...fan('cin:out', ['x2:in1', 'a2:in1']), 'a1:out>o1:in0', 'a2:out>o1:in1', 'x2:out>s:in', 'o1:out>cout:in']),
+    'p27_fix_counter': () => build('p27_fix_counter',
+        [clk('clk', 'CLK'), flop('f0', 'D_FF', 0), flop('f1', 'D_FF', 0), out('q1', 'Q1'), out('q0', 'Q0')],
+        ['f0:QN>f0:D', 'clk:out>f0:CLK', 'f1:QN>f1:D', 'f0:Q>f1:CLK', 'f1:Q>q1:in', 'f0:Q>q0:in']),
 };
+/* eslint-enable max-len */
 
 /** Presets in menu order, with the teaching unit they belong to (a language string group_<group>). */
 export const PRESETS = [
@@ -139,10 +330,25 @@ export const PRESETS = [
     {id: 'p06_minimisation', group: 'basic'},
     {id: 'p07_half_adder', group: 'arith'},
     {id: 'p08_full_adder', group: 'arith'},
+    {id: 'p09_adder_2bit', group: 'arith'},
+    {id: 'p10_adder_4bit', group: 'arith'},
+    {id: 'p11_comparator_2bit', group: 'arith'},
     {id: 'p12_mux_2to1', group: 'msi'},
+    {id: 'p13_mux_4to1', group: 'msi'},
+    {id: 'p14_decoder_2to4', group: 'msi'},
+    {id: 'p15_bcd_7seg', group: 'msi'},
+    {id: 'p16_majority', group: 'msi'},
     {id: 'p17_sr_latch', group: 'seq'},
     {id: 'p18_d_flip_flop', group: 'seq'},
+    {id: 'p19_jk_flip_flop', group: 'seq'},
+    {id: 'p20_ripple_counter_2bit', group: 'seq'},
+    {id: 'p21_sync_counter_3bit', group: 'seq'},
     {id: 'p22_shift_register', group: 'seq'},
+    {id: 'p23_code_lock', group: 'project'},
+    {id: 'p24_traffic_light', group: 'project'},
+    {id: 'p25_alarm', group: 'project'},
+    {id: 'p26_fix_full_adder', group: 'debug'},
+    {id: 'p27_fix_counter', group: 'debug'},
 ];
 
 /**

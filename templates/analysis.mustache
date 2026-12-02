@@ -33,7 +33,17 @@
         "outputOptions": [{"value": 0, "label": "S", "selected": true}],
         "sop": "A'·B + A·B'",
         "pos": "(A + B)·(A' + B')",
-        "minimal": "A'·B + A·B'"
+        "minimal": "A'·B + A·B'",
+        "kmap": {
+            "rowVars": "A",
+            "colVars": "B",
+            "colCodes": ["0", "1"],
+            "rows": [
+                {"code": "0", "cells": [{"v": 0, "groups": [], "first": ""}, {"v": 1, "groups": [{"cls": "g0"}], "first": "g0"}]},
+                {"code": "1", "cells": [{"v": 1, "groups": [{"cls": "g1"}], "first": "g1"}, {"v": 0, "groups": [], "first": ""}]}
+            ],
+            "terms": [{"index": 0, "cls": "g0", "text": "A'·B"}, {"index": 1, "cls": "g1", "text": "A·B'"}]
+        }
     }
 }}
 <h3 class="logiclab-heading">{{#str}} analysis, filter_logiclab {{/str}}</h3>
@@ -74,4 +84,28 @@
     <dt>{{#str}} expr_pos, filter_logiclab {{/str}}</dt>
     <dd><code>{{pos}}</code></dd>
 </dl>
+{{#kmap}}
+<h4 class="logiclab-subheading">{{#str}} kmap, filter_logiclab {{/str}}</h4>
+<table class="logiclab-kmap" aria-label="{{#str}} kmap, filter_logiclab {{/str}}">
+    <thead>
+        <tr>
+            <th scope="col" class="logiclab-kmap-corner">{{rowVars}} \ {{colVars}}</th>
+            {{#colCodes}}<th scope="col">{{.}}</th>{{/colCodes}}
+        </tr>
+    </thead>
+    <tbody>
+        {{#rows}}
+        <tr>
+            <th scope="row">{{code}}</th>
+            {{#cells}}
+            <td class="{{first}}">{{v}}{{#groups}}<span class="logiclab-kdot {{cls}}" aria-hidden="true"></span>{{/groups}}</td>
+            {{/cells}}
+        </tr>
+        {{/rows}}
+    </tbody>
+</table>
+<ul class="logiclab-kterms list-unstyled">
+    {{#terms}}<li><span class="logiclab-kdot {{cls}}" aria-hidden="true"></span> <code>{{text}}</code></li>{{/terms}}
+</ul>
+{{/kmap}}
 {{/hasTable}}

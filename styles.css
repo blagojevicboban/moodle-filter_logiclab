@@ -270,3 +270,124 @@
     stroke-dasharray: 4 4;
     pointer-events: none;
 }
+
+/* Karnaugh map. */
+.logiclab-workspace {
+    --ll-g0: #1a9850;
+    --ll-g1: #3b78c9;
+    --ll-g2: #e08a00;
+    --ll-g3: #8a4fc7;
+    --ll-g4: #d63a3a;
+    --ll-g5: #1799a6;
+}
+
+.logiclab-subheading {
+    font-size: 0.95rem;
+    margin: 0.5rem 0 0.25rem;
+}
+
+.logiclab-kmap {
+    border-collapse: collapse;
+    text-align: center;
+    margin-bottom: 0.4rem;
+}
+
+.logiclab-kmap th,
+.logiclab-kmap td {
+    border: 1px solid var(--ll-line);
+    padding: 0.25rem 0.6rem;
+    min-width: 2.4rem;
+}
+
+.logiclab-kmap-corner {
+    font-weight: 400;
+    font-size: 0.8rem;
+}
+
+.logiclab-kmap td.g0 {
+    background: rgba(26, 152, 80, 0.22);
+}
+
+.logiclab-kmap td.g1 {
+    background: rgba(59, 120, 201, 0.22);
+}
+
+.logiclab-kmap td.g2 {
+    background: rgba(224, 138, 0, 0.22);
+}
+
+.logiclab-kmap td.g3 {
+    background: rgba(138, 79, 199, 0.22);
+}
+
+.logiclab-kmap td.g4 {
+    background: rgba(214, 58, 58, 0.22);
+}
+
+.logiclab-kmap td.g5 {
+    background: rgba(23, 153, 166, 0.22);
+}
+
+.logiclab-kdot {
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-left: 0.2rem;
+    border-radius: 50%;
+}
+
+.logiclab-kdot.g0 {
+    background: var(--ll-g0);
+}
+
+.logiclab-kdot.g1 {
+    background: var(--ll-g1);
+}
+
+.logiclab-kdot.g2 {
+    background: var(--ll-g2);
+}
+
+.logiclab-kdot.g3 {
+    background: var(--ll-g3);
+}
+
+.logiclab-kdot.g4 {
+    background: var(--ll-g4);
+}
+
+.logiclab-kdot.g5 {
+    background: var(--ll-g5);
+}
+
+/* Timing diagram. */
+.logiclab-timing summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.logiclab-timing-scroll {
+    overflow-x: auto;
+    margin: 0.25rem 0;
+}
+
+.logiclab-timing-svg .logiclab-trace {
+    fill: none;
+    stroke: var(--ll-one);
+    stroke-width: 2;
+    stroke-linejoin: miter;
+}
+
+.logiclab-timing-svg .type-OUTPUT .logiclab-trace {
+    stroke: var(--ll-select);
+}
+
+.logiclab-timing-svg .logiclab-trace.unknown {
+    stroke: var(--ll-unknown);
+    stroke-dasharray: 4 3;
+}
+
+.logiclab-timing-svg text {
+    fill: currentcolor;
+    font-size: 12px;
+}

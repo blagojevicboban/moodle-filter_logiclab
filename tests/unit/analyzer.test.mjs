@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildTable, expressions, minimize, currentRow} from '../../amd/src/engine/analyzer.js';
+import {buildTable, expressions, minimize, currentRow, karnaugh} from '../../amd/src/engine/analyzer.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'golden');
 const load = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).circuit;
@@ -76,4 +76,41 @@ test('constant outputs', () => {
     const t = buildTable(c);
     assert.equal(expressions(t, 0).minimal, '1');
     assert.equal(expressions(t, 0).pos, '1');
+});
+
+test('Karnaugh map: Gray code layout and groups of the minimal expression', () => {
+    const k = karnaugh(buildTable(find('majority')), 0);
+    assert.equal(k.rows.length, 2);
+    assert.deepEqual(k.colCodes, ['00', '01', '11', '10']);
+    assert.equal(k.rowVars, 'A');
+    assert.equal(k.colVars, 'BC');
+    assert.equal(k.terms.length, 3);
+    // Row A=1: cells BC=00,01,11,10 are 0,1,1,1.
+    assert.deepEqual(k.rows[1].cells.map((c) => c.v), [0, 1, 1, 1]);
+    // The cell A=1,B=1,C=1 is covered by all three groups.
+    assert.equal(k.rows[1].cells[2].groups.length, 3);
+    // The cell A=0,B=0,C=0 is covered by none.
+    assert.equal(k.rows[0].cells[0].groups.length, 0);
+});
+
+test('Karnaugh map of two variables and the limits', () => {
+    const k = karnaugh(buildTable(find('half-adder')), 0);
+    assert.deepEqual(k.rows.map((r) => r.cells.map((c) => c.v)), [[0, 1], [1, 0]]);
+    assert.equal(k.terms.length, 2);
+    const one = {schema: 'logiclab-v1', nodes: [{id: 'a', type: 'INPUT', label: 'A'}, {id: 'y', type: 'OUTPUT'}],
+        wires: [{id: 'w', from: 'a:out', to: 'y:in'}]};
+    assert.equal(karnaugh(buildTable(one), 0), null);
+});
+
+test('Karnaugh map of four variables has 4x4 Gray-coded cells', () => {
+    const c = {schema: 'logiclab-v1', nodes: [...'abcd'].map((id) => ({id, type: 'INPUT', label: id.toUpperCase()}))
+        .concat([{id: 'g', type: 'AND', props: {inputs: 4}}, {id: 'y', type: 'OUTPUT', label: 'Y'}]),
+    wires: [...'abcd'].map((id, i) => ({id: 'w' + i, from: id + ':out', to: 'g:in' + i})).concat([{id: 'wy', from: 'g:out', to: 'y:in'}])};
+    const k = karnaugh(buildTable(c), 0);
+    assert.equal(k.rows.length, 4);
+    assert.deepEqual(k.rows.map((r) => r.code), ['00', '01', '11', '10']);
+    assert.equal(k.terms.length, 1);
+    assert.equal(k.terms[0].text, 'A·B·C·D');
+    // Only the cell 1111 holds a one: row 10 (AB=11 is the third row), column CD=11 (third column).
+    assert.equal(k.rows[2].cells[2].v, 1);
 });

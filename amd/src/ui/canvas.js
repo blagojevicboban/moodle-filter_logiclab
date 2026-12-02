@@ -231,7 +231,7 @@ export class Canvas {
         const value = this.nodeValue(node, pins, valueOf, inputValue);
         g.setAttribute('role', 'img');
         g.setAttribute('aria-label', t('node_aria', {type: t('type_' + node.type), label: node.label || node.id, value}));
-        this.drawBody(g, node, value);
+        this.drawBody(g, node, value, inputValue);
         if (node.type !== 'NOTE' && node.label) {
             this.text(g, sizeOf(node).w / 2, -6, node.label, 'logiclab-label');
         }
@@ -265,8 +265,9 @@ export class Canvas {
      * @param {Element} g node group
      * @param {object} node circuit node
      * @param {number|string} value displayed value
+     * @param {Map<string, (number|string)>} inputValue value arriving at each wired input pin
      */
-    drawBody(g, node, value) {
+    drawBody(g, node, value, inputValue) {
         const {w, h} = sizeOf(node);
         const symbol = outline(node);
         if (symbol) {
@@ -278,6 +279,8 @@ export class Canvas {
         } else if (node.type === 'OUTPUT') {
             svgEl('circle', {'cx': w / 2, 'cy': h / 2, 'r': 16, 'class': 'logiclab-body led ' + valueClass(value)}, g);
             this.text(g, w / 2, h / 2 + 5, value, 'logiclab-value');
+        } else if (node.type === 'SEVEN_SEG') {
+            this.drawDisplay(g, node, inputValue);
         } else if (node.type === 'NOTE') {
             svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body note'}, g);
             this.text(g, 6, 24, node.label || '', 'logiclab-note-text', 'start');
@@ -292,6 +295,27 @@ export class Canvas {
     }
 
     /**
+     * Seven-segment display: the box and the lit segments, in the order a to g.
+     *
+     * @param {Element} g node group
+     * @param {object} node circuit node
+     * @param {Map<string, (number|string)>} inputValue value arriving at each wired input pin
+     */
+    drawDisplay(g, node, inputValue) {
+        const {w, h} = sizeOf(node);
+        svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body display'}, g);
+        const segments = {
+            a: [28, 16, 24, 6], b: [54, 24, 6, 36], c: [54, 74, 6, 36], d: [28, 112, 24, 6],
+            e: [20, 74, 6, 36], f: [20, 24, 6, 36], g: [28, 64, 24, 6],
+        };
+        Object.keys(segments).forEach((name) => {
+            const [x, y, sw, sh] = segments[name];
+            const v = inputValue.has(node.id + ':' + name) ? inputValue.get(node.id + ':' + name) : 'X';
+            svgEl('rect', {'x': x, 'y': y, 'width': sw, 'height': sh, 'rx': 2, 'class': 'logiclab-segment ' + valueClass(v)}, g);
+        });
+    }
+
+    /**
      * Pin dots, pin names of flip-flops and the invisible hit areas.
      *
      * @param {Element} g node group
@@ -301,7 +325,7 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue input pin values
      */
     drawPins(g, node, pins, valueOf, inputValue) {
-        const named = SEQUENTIAL.includes(node.type);
+        const named = SEQUENTIAL.includes(node.type) || node.type === 'SEVEN_SEG';
         Object.keys(pins.inputs).forEach((name) => {
             const p = pins.inputs[name];
             const key = node.id + ':' + name;

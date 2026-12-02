@@ -44,14 +44,22 @@ test('lang/sr_lt has the same keys as lang/en', () => {
     assert.deepEqual(keysOf('sr_lt'), keysOf('en'));
 });
 
+test('lang/sr_cr has the same keys as lang/en and no Latin letters in plain words', () => {
+    assert.deepEqual(keysOf('sr_cr'), keysOf('en'));
+    const text = fs.readFileSync(path.join(root, 'lang', 'sr_cr', 'filter_logiclab.php'), 'utf8');
+    assert.match(text, /Основне капије/);
+});
+
 test('placeholders are kept in the translation', () => {
     const read = (lang) => Object.fromEntries([...fs.readFileSync(path.join(root, 'lang', lang, 'filter_logiclab.php'), 'utf8')
         .matchAll(/^\$string\['([^']+)'\] = '(.*)';$/gm)].map((m) => [m[1], m[2]]));
     const en = read('en');
-    const sr = read('sr_lt');
-    for (const key of Object.keys(en)) {
-        const ph = (s) => (s.match(/\{\$a(->\w+)?\}/g) || []).sort().join(',');
-        assert.equal(ph(sr[key]), ph(en[key]), key);
+    for (const lang of ['sr_lt', 'sr_cr']) {
+        const sr = read(lang);
+        for (const key of Object.keys(en)) {
+            const ph = (s) => (s.match(/\{\$a(->\w+)?\}/g) || []).sort().join(',');
+            assert.equal(ph(sr[key]), ph(en[key]), lang + ' ' + key);
+        }
     }
 });
 

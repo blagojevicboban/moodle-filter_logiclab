@@ -266,6 +266,13 @@ exprError('expr-error-unknown-variable', 'Variable that is not a switch', 'Y = A
 exprError('expr-error-duplicate', 'Same output twice', 'Y = A; Y = !A', ['A'], 'duplicate');
 exprError('expr-error-unbalanced', 'Missing parenthesis', 'Y = (A & B', ['A', 'B'], 'syntax');
 
+const seg = circuit('Seven-segment display', [IN('a'), G('n', 'NOT'), {id: 'd', type: 'SEVEN_SEG'}],
+    ['a:out>d:a', 'a:out>n:in0', 'n:out>d:b', 'n:out>d:c']);
+add('seven-seg-valid', 'A display is a valid node with seven input pins', seg, {type: 'validate'}, {valid: true});
+analysis('seven-seg-analysis', 'The display is not a gate; its four unwired segments are floating', seg, 1, 1,
+    ['d:d', 'd:e', 'd:f', 'd:g']);
+invalid('invalid-seven-seg-pin', 'A segment pin that does not exist', circuit('x', [IN('a'), {id: 'd', type: 'SEVEN_SEG'}], ['a:out>d:h']), 'bad_pin');
+
 const okc = circuit('Valid', [IN('a'), OUTN('y')], ['a:out>y:in']);
 add('valid-ok', 'A valid circuit passes validation', okc, {type: 'validate'}, {valid: true});
 invalid('invalid-schema', 'Wrong schema string', {...okc, schema: 'logiclab-v2'}, 'schema');
