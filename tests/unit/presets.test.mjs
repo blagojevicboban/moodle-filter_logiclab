@@ -31,7 +31,7 @@ import {buildTable} from '../../amd/src/engine/analyzer.js';
 const rowsOf = (id) => buildTable(getPreset(id));
 
 test('all presets validate and have positions', () => {
-    assert.equal(PRESETS.length, 30);
+    assert.equal(PRESETS.length, 33);
     for (const {id} of PRESETS) {
         const c = getPreset(id);
         assert.equal(validate(c), null, id);

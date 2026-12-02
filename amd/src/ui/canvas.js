@@ -284,7 +284,7 @@ export class Canvas {
             this.text(g, w / 2, h / 2 + 5, value, 'logiclab-value');
         } else if (node.type === 'SEVEN_SEG') {
             this.drawDisplay(g, node, inputValue);
-        } else if (['SUBCIRCUIT', 'SPLITTER', 'MERGER'].includes(node.type)) {
+        } else if (['SUBCIRCUIT', 'SPLITTER', 'MERGER', 'ALU', 'RAM', 'ROM'].includes(node.type)) {
             this.drawBlock(g, node);
         } else if (node.type === 'NOTE') {
             svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body note'}, g);
@@ -307,7 +307,13 @@ export class Canvas {
      */
     drawBlock(g, node) {
         const {w, h} = sizeOf(node);
-        if (node.type === 'SUBCIRCUIT') {
+        if (['ALU', 'RAM', 'ROM'].includes(node.type)) {
+            const p = node.props || {};
+            const size = node.type === 'ALU' ? (p.width || 4) + ' bit' :
+                Math.pow(2, p.addrWidth || 3) + ' \u00d7 ' + (p.dataWidth || 4);
+            svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body ic'}, g);
+            this.text(g, w / 2, 14, t('type_' + node.type) + ' ' + size, 'logiclab-type');
+        } else if (node.type === 'SUBCIRCUIT') {
             svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body ic'}, g);
             const def = (this.circuit.ics || {})[node.props.ic];
             this.text(g, w / 2, 14, node.label || (def && def.meta && def.meta.title) || node.props.ic, 'logiclab-type');
@@ -349,7 +355,7 @@ export class Canvas {
      */
     drawPins(g, node, pins, valueOf, inputValue) {
         const named = SEQUENTIAL.includes(node.type) ||
-            ['SEVEN_SEG', 'TRISTATE', 'SUBCIRCUIT', 'SPLITTER', 'MERGER'].includes(node.type);
+            ['SEVEN_SEG', 'TRISTATE', 'SUBCIRCUIT', 'SPLITTER', 'MERGER', 'ALU', 'RAM', 'ROM'].includes(node.type);
         Object.keys(pins.inputs).forEach((name) => {
             const p = pins.inputs[name];
             const key = node.id + ':' + name;

@@ -22,6 +22,7 @@
  */
 
 import {pinsOf, GATES, UNARY, SEQUENTIAL} from '../engine/gates';
+import {MACRO_TYPES} from '../engine/macros';
 
 export const GRID = 20;
 const INVERTING = ['NAND', 'NOR', 'XNOR', 'NOT'];
@@ -42,7 +43,7 @@ export function sizeOf(node) {
     if (t === 'JUNCTION') {
         return {w: 40, h: Math.max(40, pinsOf(node).inputs.length * 20)};
     }
-    if (t === 'SUBCIRCUIT') {
+    if (t === 'SUBCIRCUIT' || MACRO_TYPES.includes(t)) {
         const p = pinsOf(node);
         return {w: 100, h: Math.max(60, Math.max(p.inputs.length, p.outputs.length) * 20 + 20)};
     }

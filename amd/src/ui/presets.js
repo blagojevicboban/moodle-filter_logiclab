@@ -331,6 +331,19 @@ const BUILDERS = {
             ['a:out>ha1:a', 'b:out>ha1:b', 'ha1:s>ha2:a', 'cin:out>ha2:b', 'ha1:cout>or1:in0', 'ha2:cout>or1:in1', 'ha2:s>s:in',
                 'or1:out>cout:in']), {halfAdder: half});
     },
+    'p31_alu': () => build('p31_alu',
+        [busIn('a', 'A', 4, 5), busIn('b', 'B', 4, 3), busIn('op', 'OP', 3, 0), {id: 'alu', type: 'ALU', props: {width: 4}},
+            busOut('y', 'Y', 4), out('cout', 'Cout'), out('zero', 'Zero')],
+        ['a:out>alu:a', 'b:out>alu:b', 'op:out>alu:op', 'alu:y>y:in', 'alu:cout>cout:in', 'alu:z>zero:in']),
+    'p32_ram': () => build('p32_ram',
+        [busIn('addr', 'ADDR', 2, 0), busIn('din', 'DIN', 4, 9), inp('we', 'WE', 1), clk('clk', 'CLK'),
+            {id: 'ram', type: 'RAM', props: {addrWidth: 2, dataWidth: 4}}, busOut('dout', 'DOUT', 4)],
+        ['addr:out>ram:addr', 'din:out>ram:din', 'we:out>ram:we', 'clk:out>ram:clk', 'ram:dout>dout:in']),
+    'p33_rom_display': () => build('p33_rom_display',
+        [busIn('d', 'D', 4, 3), {id: 'rom', type: 'ROM', props: {addrWidth: 4, dataWidth: 7,
+            contents: [63, 6, 91, 79, 102, 109, 125, 7, 127, 111]}}, bus('sp', 'SPLITTER', 7), {id: 'seg', type: 'SEVEN_SEG'}],
+        ['d:out>rom:addr', 'rom:dout>sp:in', 'sp:b0>seg:a', 'sp:b1>seg:b', 'sp:b2>seg:c', 'sp:b3>seg:d', 'sp:b4>seg:e', 'sp:b5>seg:f',
+            'sp:b6>seg:g']),
     'p30_bus_inverter': () => build('p30_bus_inverter',
         [busIn('bi', 'D', 4, 5), bus('sp', 'SPLITTER', 4), gate('n0', 'NOT'), gate('n1', 'NOT'), gate('n2', 'NOT'), gate('n3', 'NOT'),
             bus('mg', 'MERGER', 4), busOut('bo', 'Q', 4)],
@@ -396,6 +409,9 @@ export const PRESETS = [
     {id: 'p28_tristate_bus', group: 'msi'},
     {id: 'p29_ic_full_adder', group: 'msi'},
     {id: 'p30_bus_inverter', group: 'msi'},
+    {id: 'p31_alu', group: 'msi'},
+    {id: 'p32_ram', group: 'seq'},
+    {id: 'p33_rom_display', group: 'msi'},
 ];
 
 /**

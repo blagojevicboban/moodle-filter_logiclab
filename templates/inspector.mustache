@@ -45,6 +45,11 @@
             "valueOptions": [{"value": 0, "label": "0", "selected": true}, {"value": 1, "label": "1", "selected": false}],
             "hasWidth": false,
             "widthOptions": [],
+            "hasMemory": false,
+            "addrOptions": [],
+            "dataOptions": [],
+            "hasContents": false,
+            "contents": "",
             "hasBusValue": false,
             "busValue": 0,
             "busMax": 15,
@@ -116,6 +121,26 @@
     </select>
 </label>
 {{/hasWidth}}
+{{#hasMemory}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_addrwidth, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-addrwidth" {{^canEdit}}disabled{{/canEdit}}>
+        {{#addrOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/addrOptions}}
+    </select>
+</label>
+<label class="logiclab-field">
+    <span>{{#str}} prop_datawidth, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-datawidth" {{^canEdit}}disabled{{/canEdit}}>
+        {{#dataOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/dataOptions}}
+    </select>
+</label>
+{{/hasMemory}}
+{{#hasContents}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_contents, filter_logiclab {{/str}}</span>
+    <input type="text" class="form-control form-control-sm" data-action="prop-contents" value="{{contents}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasContents}}
 {{#hasBusValue}}
 <label class="logiclab-field">
     <span>{{#str}} prop_busvalue, filter_logiclab {{/str}}</span>

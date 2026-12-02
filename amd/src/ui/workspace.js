@@ -45,6 +45,7 @@ const PALETTE = [
     {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER', 'TRISTATE', 'JUNCTION']},
     {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
     {key: 'bus', types: ['SPLITTER', 'MERGER']},
+    {key: 'blocks', types: ['ALU', 'RAM', 'ROM']},
     {key: 'other', types: ['NOTE']},
 ];
 const CLOCK_HALF_PERIOD = 500;
@@ -615,8 +616,10 @@ export class Workspace {
         } else if (type === 'BUS_OUTPUT') {
             node.props = {width: 4};
             node.label = 'BO' + n;
-        } else if (type === 'SPLITTER' || type === 'MERGER') {
+        } else if (type === 'SPLITTER' || type === 'MERGER' || type === 'ALU') {
             node.props = {width: 4};
+        } else if (type === 'RAM' || type === 'ROM') {
+            node.props = {addrWidth: 3, dataWidth: 4};
         }
         this.circuit.nodes.push(node);
         this.placeLast();
@@ -809,6 +812,9 @@ export class Workspace {
             }),
             'prop-inputs': () => node && this.setInputsCount(node, Number(value)),
             'prop-width': () => node && this.setWidth(node, Number(value)),
+            'prop-addrwidth': () => node && this.setBlockProp(node, 'addrWidth', Number(value)),
+            'prop-datawidth': () => node && this.setBlockProp(node, 'dataWidth', Number(value)),
+            'prop-contents': () => node && this.setContents(node, value),
             'prop-busvalue': () => node && this.setProp(node, () => {
                 node.props = node.props || {};
                 node.props.value = Math.max(0, Math.min(Math.pow(2, busWidth(node)) - 1, Math.floor(Number(value) || 0)));
@@ -900,6 +906,82 @@ export class Workspace {
     }
 
     /**
+     * Change a size of a RAM or ROM; wires that no longer fit and words that no longer fit are dropped.
+     *
+     * @param {object} node RAM or ROM node
+     * @param {string} key addrWidth or dataWidth
+     * @param {number} value new size
+     */
+    setBlockProp(node, key, value) {
+        this.setProp(node, () => {
+            node.props = node.props || {};
+            node.props[key] = value;
+            const {addrWidth = 3, dataWidth = 4} = node.props;
+            if (node.props.contents) {
+                node.props.contents = node.props.contents.slice(0, Math.pow(2, addrWidth))
+                    .map((word) => Math.min(word, Math.pow(2, dataWidth) - 1));
+            }
+            this.dropBadWires(node);
+        });
+    }
+
+    /**
+     * Remove the wires of a node whose pins disappeared or changed width.
+     *
+     * @param {object} node node
+     */
+    dropBadWires(node) {
+        const pins = new Set(['inputs', 'outputs'].flatMap((k) => pinsOf(node)[k].map((p) => node.id + ':' + p)));
+        this.circuit.wires = this.circuit.wires.filter((w) => {
+            const ends = [w.from, w.to].filter((key) => key.startsWith(node.id + ':'));
+            return ends.every((key) => pins.has(key)) && this.sameWidth(w.from, w.to);
+        });
+    }
+
+    /**
+     * Set the words of a ROM from text such as "63, 6, 91".
+     *
+     * @param {object} node ROM node
+     * @param {string} text decimal words separated by commas or spaces
+     */
+    setContents(node, text) {
+        const words = text.split(/[\s,;]+/).filter((x) => x !== '').map(Number);
+        const {addrWidth = 3, dataWidth = 4} = node.props || {};
+        const good = words.length <= Math.pow(2, addrWidth) &&
+            words.every((x) => Number.isInteger(x) && x >= 0 && x < Math.pow(2, dataWidth));
+        if (!good) {
+            this.regions.status.textContent = t('status_contents_invalid', Math.pow(2, addrWidth));
+            this.renderInspector();
+            return;
+        }
+        this.setProp(node, () => {
+            node.props = node.props || {};
+            node.props.contents = words;
+        });
+    }
+
+    /**
+     * Inspector fields of buses, ALUs, RAMs and ROMs.
+     *
+     * @param {object} node node
+     * @returns {object} template context
+     */
+    blockContext(node) {
+        const props = node.props || {};
+        const options = (values, current) => values.map((v) => ({value: v, label: String(v), selected: v === current}));
+        const busTypes = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'ALU'];
+        return {
+            hasWidth: busTypes.includes(node.type),
+            widthOptions: options(node.type === 'ALU' ? [2, 3, 4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7, 8, 12, 16], busWidth(node)),
+            hasMemory: node.type === 'RAM' || node.type === 'ROM',
+            addrOptions: options([1, 2, 3, 4], props.addrWidth || 3),
+            dataOptions: options([1, 2, 3, 4, 5, 6, 7, 8], props.dataWidth || 4),
+            hasContents: node.type === 'ROM',
+            contents: (props.contents || []).join(', '),
+        };
+    }
+
+    /**
      * Keyboard shortcuts of the workspace: undo and redo.
      *
      * @param {KeyboardEvent} e event
@@ -987,8 +1069,7 @@ export class Workspace {
             hasCount: GATES.includes(node.type) || node.type === 'JUNCTION',
             countOptions: (node.type === 'JUNCTION' ? [2, 3, 4, 5, 6, 8] : [2, 3, 4]).map(
                 (v) => ({value: v, label: String(v), selected: v === count})),
-            hasWidth: ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type),
-            widthOptions: [2, 3, 4, 5, 6, 7, 8, 12, 16].map((v) => ({value: v, label: String(v), selected: v === busWidth(node)})),
+            ...this.blockContext(node),
             hasBusValue: node.type === 'BUS_INPUT',
             busValue: (node.props && node.props.value) || 0,
             busMax: Math.pow(2, busWidth(node)) - 1,

@@ -23,6 +23,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {MACRO_TYPES, macroDef, macroPins, macroError} from '../../amd/src/engine/macros.js';
+
 const GATES = ['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'];
 const UNARY = ['NOT', 'BUFFER'];
 const SEQ_PINS = {
@@ -33,9 +35,9 @@ const SEQ_PINS = {
 };
 const OPTIONAL = ['SET', 'RESET'];
 const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION',
-    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT', 'ALU', 'RAM', 'ROM'];
 const LIMITS = {nodes: 500, wires: 1000, vectors: 256, flat: 2000};
-const HIER = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+const HIER = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT', 'ALU', 'RAM', 'ROM'];
 const PORT_TYPES = ['INPUT', 'CLOCK', 'OUTPUT', 'BUS_INPUT', 'BUS_OUTPUT'];
 
 const busW = (node) => (node.props && node.props.width !== undefined ? node.props.width : 4);
@@ -49,6 +51,9 @@ const widthOf = (node, pin) => {
     const t = node.type;
     if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT' || (t === 'SPLITTER' && pin === 'in') || (t === 'MERGER' && pin === 'out')) {
         return busW(node);
+    }
+    if (MACRO_TYPES.includes(t)) {
+        return macroPins(node).widths[pin] || 1;
     }
     if (t === 'SUBCIRCUIT') {
         return ((node.props && node.props.pins && node.props.pins.widths) || {})[pin] || 1;
@@ -93,6 +98,10 @@ const pinsOf = (node) => {
         const bits = Array.from({length: busW(node)}, (_, i) => 'b' + i);
         return t === 'SPLITTER' ? {inputs: ['in'], outputs: bits} : {inputs: bits, outputs: ['out']};
     }
+    if (MACRO_TYPES.includes(t)) {
+        const pins = macroPins(node);
+        return {inputs: pins.inputs, outputs: pins.outputs};
+    }
     if (t === 'SUBCIRCUIT') {
         const pins = (node.props && node.props.pins) || {};
         return {inputs: pins.inputs || [], outputs: pins.outputs || []};
@@ -127,6 +136,9 @@ const checkLevel = (circuit, ics) => {
         if (['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type) && node.props && node.props.width !== undefined
             && !(Number.isInteger(node.props.width) && node.props.width >= 1 && node.props.width <= 16)) {
             return 'bad_width';
+        }
+        if (MACRO_TYPES.includes(node.type) && macroError(node)) {
+            return macroError(node);
         }
         if (node.type === 'SUBCIRCUIT') {
             const def = ics[node.props && node.props.ic];
@@ -244,7 +256,7 @@ export const flattenRef = (circuit) => {
         const keyOf = (node, pin, bit, side) => {
             const t = node.type;
             const id = node.id;
-            if (t === 'SUBCIRCUIT') {
+            if (t === 'SUBCIRCUIT' || MACRO_TYPES.includes(t)) {
                 return kids.get(id).port(pin, bit, side);
             }
             if (t === 'SPLITTER') {
@@ -263,9 +275,9 @@ export const flattenRef = (circuit) => {
         };
         for (const node of def.nodes) {
             const t = node.type;
-            const w = HIER.includes(t) && t !== 'SUBCIRCUIT' ? busW(node) : 1;
-            if (t === 'SUBCIRCUIT') {
-                const childDef = ics[node.props.ic];
+            const w = HIER.includes(t) && t !== 'SUBCIRCUIT' && !MACRO_TYPES.includes(t) ? busW(node) : 1;
+            if (t === 'SUBCIRCUIT' || MACRO_TYPES.includes(t)) {
+                const childDef = MACRO_TYPES.includes(t) ? macroDef(node) : ics[node.props.ic];
                 kids.set(node.id, depth < 8 ? level(childDef, prefix + node.id + '/', false, depth + 1) : {port: () => 'none:in'});
             } else if (t === 'SPLITTER' || t === 'MERGER' || (!top && PORT_TYPES.includes(t))) {
                 const bits = t === 'SPLITTER' || t === 'MERGER' || t === 'BUS_INPUT' || t === 'BUS_OUTPUT' ? w : 1;

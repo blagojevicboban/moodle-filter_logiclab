@@ -138,6 +138,20 @@ delay, so every result of sections 3 to 7 holds for the flat circuit.
   not gates); `floating` lists unwired input pins of the drawn circuit, including instance and merger pins.
 - A forbidden-component check (`allowed_gates`, `forbidden_gates`, `allowedTypes`) looks at the flat circuit as well.
 
+### 9.1 Built-in blocks
+
+`ALU`, `RAM` and `ROM` are `SUBCIRCUIT`s whose definition is generated from the properties by `amd/src/engine/macros.js`
+and `classes/local/macros.php` (the two must build the same gates; the corpus checks gate count and depth).
+
+- `ALU` (`width` 2..8, default 4): inputs `a`, `b` (width bits), `op` (3 bits); outputs `y` (width bits), `cout`, `z`.
+  `op` 0 add, 1 subtract, 2 AND, 3 OR, 4 XOR, 5 NOT a, 6 a + 1, 7 pass a. `cout` is the adder carry for 0, 1 and 6
+  (for a subtraction 1 means no borrow) and 0 otherwise; `z` is 1 when `y` is 0.
+- `RAM` (`addrWidth` 1..4 default 3, `dataWidth` 1..8 default 4): inputs `addr`, `din`, `we`, `clk` (a clock pin);
+  output `dout`, read at once. On a rising edge of `clk` with `we` = 1 the word at `addr` takes `din`. Every bit starts at 0.
+- `ROM` (same sizes, `props.contents` an array of at most 2^addrWidth integers 0..2^dataWidth-1): input `addr`,
+  output `dout`; words not listed are 0.
+- Errors: `bad_width` for a size out of range, `bad_contents` for contents that do not fit.
+
 ## 10. Parity rule
 
 Output of both engines for every case in `tests/fixtures/golden/` must equal `expected`, value for value

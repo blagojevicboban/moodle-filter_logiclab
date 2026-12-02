@@ -23,6 +23,7 @@
 
 import {GATES, UNARY, NON_GATES, OPTIONAL_PINS, pinsOf, pinWidth} from './gates';
 import {flatten, isHierarchical, icPins} from './flatten';
+import {MACRO_TYPES, macroError} from './macros';
 
 export const SCHEMA = 'logiclab-v1';
 export const LIMITS = {nodes: 500, wires: 1000, vectors: 256, steps: 10000, bytes: 65536};
@@ -139,6 +140,9 @@ function checkNode(node, ics) {
     if (['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type)) {
         const w = node.props && node.props.width;
         return w === undefined || (Number.isInteger(w) && w >= 1 && w <= 16) ? null : 'bad_width';
+    }
+    if (MACRO_TYPES.includes(node.type)) {
+        return macroError(node);
     }
     if (node.type !== 'SUBCIRCUIT') {
         return null;

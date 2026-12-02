@@ -402,6 +402,59 @@ invalid('invalid-width-mismatch', 'Buses of different widths', circuit('x', [BI(
 invalid('invalid-bus-width-zero', 'A splitter of width 0', circuit('x', [BS('sp', 'SPLITTER', 0)], []), 'bad_width');
 invalid('invalid-bus-width-large', 'A bus of 17 bits', circuit('x', [BI('bi', 17)], []), 'bad_width');
 
+// Built-in blocks: ALU, RAM and ROM (docs/SEMANTICS.md section 9.1). Bits of a bus node are addressed as id[i].
+const bitsOf = (value, n) => Array.from({length: n}, (_, i) => Math.floor(value / 2 ** i) % 2);
+const setBits = (id, value, n) => Object.fromEntries(bitsOf(value, n).map((b, i) => [id + '[' + i + ']', b]));
+const aluCircuit = circuit('ALU', [BI('a', 4), BI('b', 4), BI('op', 3), {id: 'u', type: 'ALU'}, BO('y', 4), OUTN('c'), OUTN('z')],
+    ['a:out>u:a', 'b:out>u:b', 'op:out>u:op', 'u:y>y:in', 'u:cout>c:in', 'u:z>z:in']);
+const ALU_OUT = ['y[0]', 'y[1]', 'y[2]', 'y[3]', 'c', 'z'];
+const aluStep = (a, b, op, y, cout, z) => st({...setBits('a', a, 4), ...setBits('b', b, 4), ...setBits('op', op, 3)}, null, ALU_OUT,
+    bitsOf(y, 4).join('') + cout + z);
+seq('alu-operations', 'ALU: add, subtract, AND, OR, XOR, NOT a, increment, pass a; carry out and zero flag', aluCircuit, null, ALU_OUT, [
+    aluStep(5, 3, 0, 8, 0, 0),
+    aluStep(9, 9, 0, 2, 1, 0),
+    aluStep(5, 3, 1, 2, 1, 0),
+    aluStep(3, 5, 1, 14, 0, 0),
+    aluStep(7, 7, 1, 0, 1, 1),
+    aluStep(12, 10, 2, 8, 0, 0),
+    aluStep(12, 3, 3, 15, 0, 0),
+    aluStep(12, 10, 4, 6, 0, 0),
+    aluStep(5, 0, 5, 10, 0, 0),
+    aluStep(15, 0, 6, 0, 1, 1),
+    aluStep(6, 9, 7, 6, 0, 0),
+]);
+const aluWide = circuit('ALU 6 bits', [BI('a', 6), BI('b', 6), BI('op', 3), {id: 'u', type: 'ALU', props: {width: 6}}, BO('y', 6)],
+    ['a:out>u:a', 'b:out>u:b', 'op:out>u:op', 'u:y>y:in']);
+const WIDE_OUT = ['y[0]', 'y[1]', 'y[2]', 'y[3]', 'y[4]', 'y[5]'];
+seq('alu-six-bits', 'The width of the ALU is a property: 6 bits, 37 + 29 = 66', aluWide, null, WIDE_OUT, [
+    st({...setBits('a', 37, 6), ...setBits('b', 29, 6), ...setBits('op', 0, 3)}, null, WIDE_OUT, bitsOf(66, 6).join('')),
+    st({...setBits('op', 1, 3)}, null, WIDE_OUT, bitsOf(8, 6).join('')),
+]);
+analysis('alu-analysis', 'Gate count of the four-bit ALU (97 gates; longest path 18: op decode, ripple carry through four stages, result OR, zero flag)', aluCircuit, 97, 18, []);
+
+const ramCircuit = circuit('RAM 4x4', [BI('addr', 2), BI('din', 4), IN('we'), CK('clk'), {id: 'u', type: 'RAM', props: {addrWidth: 2, dataWidth: 4}},
+    BO('q', 4)], ['addr:out>u:addr', 'din:out>u:din', 'we:out>u:we', 'clk:out>u:clk', 'u:dout>q:in']);
+const RAM_OUT = ['q[0]', 'q[1]', 'q[2]', 'q[3]'];
+const ramStep = (addr, din, we, clock, q) => st({...setBits('addr', addr, 2), ...setBits('din', din, 4), we}, clock, RAM_OUT, bitsOf(q, 4).join(''));
+seq('ram-write-read', 'A word is written on the rising edge when we is 1, read at once, every bit starts at 0', ramCircuit, 'clk', RAM_OUT, [
+    ramStep(2, 11, 1, null, 0),
+    ramStep(2, 11, 1, 'pulse', 11),
+    ramStep(1, 5, 0, 'pulse', 0),
+    ramStep(1, 5, 1, 'pulse', 5),
+    ramStep(2, 0, 0, null, 11),
+    ramStep(3, 0, 0, null, 0),
+]);
+
+const romCircuit = circuit('ROM 4x4', [BI('addr', 2), {id: 'u', type: 'ROM', props: {addrWidth: 2, dataWidth: 4, contents: [3, 12, 7]}}, BO('q', 4)],
+    ['addr:out>u:addr', 'u:dout>q:in']);
+table('rom-contents', 'A ROM returns the word at the address; missing words are 0', romCircuit, ['addr[0]', 'addr[1]'], RAM_OUT,
+    ['00:1100', '01:1110', '10:0011', '11:0000']);
+analysis('rom-analysis', 'Two inverters, four decoder gates and three OR gates; bit 3 has one line and needs no gate', romCircuit, 9, 3, []);
+invalid('invalid-rom-contents', 'A word wider than the data width', circuit('x', [{id: 'u', type: 'ROM', props: {dataWidth: 4, contents: [16]}}], []), 'bad_contents');
+invalid('invalid-alu-width', 'An ALU of 9 bits', circuit('x', [{id: 'u', type: 'ALU', props: {width: 9}}], []), 'bad_width');
+invalid('invalid-ram-address', 'A RAM without address bits', circuit('x', [{id: 'u', type: 'RAM', props: {addrWidth: 0}}], []), 'bad_width');
+invalid('invalid-block-width', 'A bus of the wrong width on an ALU input', circuit('x', [BI('a', 3), {id: 'u', type: 'ALU'}], ['a:out>u:a']), 'width');
+
 fs.mkdirSync(OUT, {recursive: true});
 for (const old of fs.readdirSync(OUT).filter((f) => f.endsWith('.json'))) {
     fs.unlinkSync(OUT + '/' + old);

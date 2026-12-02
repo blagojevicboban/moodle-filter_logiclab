@@ -21,6 +21,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {MACRO_TYPES, macroPins} from './macros';
+
 /** Internal value of the unknown state; 0 and 1 are themselves. */
 export const X = 2;
 /** Internal value of high impedance (nothing drives the net); only OUTPUT, TRISTATE and JUNCTION see it, others read X. */
@@ -31,7 +33,7 @@ export const UNARY = ['NOT', 'BUFFER'];
 export const SEQUENTIAL = ['D_FF', 'T_FF', 'JK_FF', 'SR_LATCH'];
 /** Node types that are not counted as gates. */
 export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION',
-    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT', ...MACRO_TYPES];
 /** Optional input pins read 0 when unconnected. */
 export const OPTIONAL_PINS = ['SET', 'RESET'];
 
@@ -65,6 +67,9 @@ export function pinWidth(node, pin) {
     if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT' || (t === 'SPLITTER' && pin === 'in') || (t === 'MERGER' && pin === 'out')) {
         return busWidth(node);
     }
+    if (MACRO_TYPES.includes(t)) {
+        return macroPins(node).widths[pin] || 1;
+    }
     if (t === 'SUBCIRCUIT') {
         const widths = (node.props && node.props.pins && node.props.pins.widths) || {};
         return widths[pin] || 1;
@@ -72,7 +77,7 @@ export function pinWidth(node, pin) {
     return 1;
 }
 
-const HIERARCHY = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+const HIERARCHY = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT', ...MACRO_TYPES];
 
 /**
  * Pins of buses, splitters, mergers and integrated circuits.
@@ -82,6 +87,10 @@ const HIERARCHY = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'
  */
 function hierarchyPins(node) {
     const t = node.type;
+    if (MACRO_TYPES.includes(t)) {
+        const pins = macroPins(node);
+        return {inputs: pins.inputs, outputs: pins.outputs};
+    }
     if (t === 'BUS_INPUT') {
         return {inputs: [], outputs: ['out']};
     }

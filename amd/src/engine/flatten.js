@@ -26,8 +26,10 @@
  */
 
 import {pinsOf, pinWidth, busWidth} from './gates';
+import {MACRO_TYPES, macroDef} from './macros';
 
-export const HIERARCHY_TYPES = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+export const HIERARCHY_TYPES = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT', ...MACRO_TYPES];
+const INSTANCES = ['SUBCIRCUIT', ...MACRO_TYPES];
 export const MAX_FLAT_NODES = 2000;
 export const MAX_DEPTH = 8;
 const PORTS = ['INPUT', 'CLOCK', 'OUTPUT', 'BUS_INPUT', 'BUS_OUTPUT'];
@@ -96,7 +98,7 @@ class Scope {
     child(id) {
         if (!this.children.has(id)) {
             const node = this.byId.get(id);
-            const def = this.ctx.ics[node.props && node.props.ic];
+            const def = MACRO_TYPES.includes(node.type) ? macroDef(node) : this.ctx.ics[node.props && node.props.ic];
             let scope = null;
             if (def && this.depth < MAX_DEPTH) {
                 const inputs = new Map();
@@ -173,7 +175,7 @@ class Scope {
         if (type === 'MERGER') {
             return Array.from({length: busWidth(node)}, (_, i) => this.readIn(node.id, 'b' + i)[0] || null);
         }
-        if (type === 'SUBCIRCUIT') {
+        if (INSTANCES.includes(type)) {
             const scope = this.child(node.id);
             return scope && scope.byId.has(pin) ? scope.readIn(pin, 'in') : [null];
         }
@@ -189,7 +191,7 @@ class Scope {
                 this.ctx.tooBig = true;
                 return;
             }
-            if (node.type === 'SUBCIRCUIT') {
+            if (INSTANCES.includes(node.type)) {
                 const scope = this.child(node.id);
                 if (scope) {
                     scope.emit();
@@ -262,7 +264,7 @@ export function flatten(circuit) {
     top.emit();
     const pinMap = new Map();
     for (const node of circuit.nodes) {
-        if (['BUS_INPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'].includes(node.type)) {
+        if (['BUS_INPUT', 'SPLITTER', 'MERGER', ...INSTANCES].includes(node.type)) {
             for (const pin of pinsOf(node).outputs) {
                 pinMap.set(node.id + ':' + pin, top.readOut(node.id, pin));
             }
