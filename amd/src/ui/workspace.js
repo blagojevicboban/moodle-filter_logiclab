@@ -38,6 +38,7 @@ import {GATES, SEQUENTIAL, pinsOf, pinWidth, busWidth} from '../engine/gates';
 import {icPins} from '../engine/flatten';
 import {BUILTIN, builtinDefinition, toDefinition, loadUserIcs, saveUserIc, keyOf} from './iclib';
 import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer';
+import {isDcCircuit, validateDc, solveDc, DC_TYPES, dcPinsOf, dcProps} from '../engine/dc';
 
 const PALETTE = [
     {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1', 'BUS_INPUT']},
@@ -46,8 +47,11 @@ const PALETTE = [
     {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
     {key: 'bus', types: ['SPLITTER', 'MERGER']},
     {key: 'blocks', types: ['ALU', 'RAM', 'ROM']},
+    {key: 'dc', types: DC_TYPES},
     {key: 'other', types: ['NOTE']},
 ];
+const DIGITAL_ONLY_ACTIONS = ['tick', 'auto-clock', 'symbols', 'step-mode', 'step-next',
+    'export-verilog', 'ic-name', 'save-ic'];
 const CLOCK_HALF_PERIOD = 500;
 
 export class Workspace {
@@ -193,10 +197,17 @@ export class Workspace {
      * The circuit gained or lost components or wires: compile it again and redraw everything.
      */
     structureChanged() {
-        this.sim = new Simulator(this.circuit);
         this.osc = false;
-        this.wave.clear();
-        this.wave.record(this.sim, this.circuit);
+        if (isDcCircuit(this.circuit)) {
+            this.sim = null;
+            this.dcResult = solveDc(this.circuit);
+            this.wave.clear();
+        } else {
+            this.dcResult = null;
+            this.sim = new Simulator(this.circuit);
+            this.wave.clear();
+            this.wave.record(this.sim, this.circuit);
+        }
         this.refresh();
         this.renderInspector();
     }
@@ -205,25 +216,64 @@ export class Workspace {
      * Redraw the drawing area, the analysis and the buttons.
      */
     refresh() {
+        const dcMode = isDcCircuit(this.circuit);
         const sim = this.sim;
-        this.canvas.render(this.circuit, (key) => sim.pin(key), this.selection);
+        this.canvas.render(this.circuit, (key) => (sim ? sim.pin(key) : ''), this.selection, this.dcResult);
         this.renderAnalysis();
         if (this.regions.timing) {
-            drawTiming(this.regions.timing, this.wave, this.circuit);
+            const timingWrap = this.regions.timing.closest('.logiclab-timing');
+            if (timingWrap) {
+                timingWrap.hidden = dcMode;
+            }
+            if (!dcMode) {
+                drawTiming(this.regions.timing, this.wave, this.circuit);
+            }
         }
+        this.root.querySelectorAll('[data-region="palette"] [data-group]').forEach((grp) => {
+            const key = grp.dataset.group;
+            grp.hidden = dcMode ? (key !== 'dc' && key !== 'other') : (key === 'dc');
+        });
+        DIGITAL_ONLY_ACTIONS.forEach((act) => {
+            this.root.querySelectorAll(`[data-action="${act}"]`).forEach((el) => {
+                el.hidden = dcMode || (act === 'step-next' && !this.stepMode);
+            });
+        });
         this.root.querySelectorAll('[data-action="add"]').forEach((button) => {
             button.hidden = !this.isAllowed(button.dataset.type);
         });
         if (this.changeCallback) {
             this.changeCallback(this.getCircuit());
         }
-        this.regions.status.textContent = this.osc ? t('status_oscillation') : '';
+        this.regions.status.textContent = this.statusText(dcMode);
         this.root.querySelectorAll('[data-action="undo"]').forEach((b) => {
             b.disabled = !this.history.canUndo();
         });
         this.root.querySelectorAll('[data-action="redo"]').forEach((b) => {
             b.disabled = !this.history.canRedo();
         });
+    }
+
+    /**
+     * Status message for the current digital or DC state.
+     *
+     * @param {boolean} dcMode true in LogicLab DC mode
+     * @returns {string}
+     */
+    statusText(dcMode) {
+        if (!dcMode) {
+            return this.osc ? t('status_oscillation') : '';
+        }
+        if (!this.dcResult) {
+            return '';
+        }
+        if (this.dcResult.status === 'no_ground') {
+            return t('status_dc_no_ground');
+        }
+        if (this.dcResult.status === 'short_circuit') {
+            return t('status_dc_short');
+        }
+        const over = Object.values(this.dcResult.leds || {}).some((l) => l.overcurrent);
+        return over ? t('status_dc_overcurrent') : '';
     }
 
     /**
@@ -250,6 +300,13 @@ export class Workspace {
     toggle(id) {
         const node = this.node(id);
         node.props = node.props || {};
+        if (node.type === 'DC_SWITCH') {
+            node.props.closed = dcProps(node).closed === 1 ? 0 : 1;
+            this.dcResult = solveDc(this.circuit);
+            this.refresh();
+            this.renderInspector();
+            return;
+        }
         if (node.type === 'BUS_INPUT') {
             node.props.value = ((node.props.value || 0) + 1) % Math.pow(2, busWidth(node));
         } else {
@@ -430,6 +487,17 @@ export class Workspace {
      * @param {string} to input pin key "node:pin"
      */
     connect(from, to) {
+        if (isDcCircuit(this.circuit)) {
+            if (!from || !to || from === to) {
+                return;
+            }
+            const dup = this.circuit.wires.some((w) => (w.from === from && w.to === to) || (w.from === to && w.to === from));
+            if (!dup) {
+                this.circuit.wires.push({id: this.nextWireId(), from, to});
+                this.commit();
+            }
+            return;
+        }
         if (from && !this.sameWidth(from, to)) {
             this.regions.status.textContent = t('status_width_mismatch');
             return;
@@ -620,9 +688,36 @@ export class Workspace {
             node.props = {width: 4};
         } else if (type === 'RAM' || type === 'ROM') {
             node.props = {addrWidth: 3, dataWidth: 4};
+        } else if (DC_TYPES.includes(type)) {
+            this.initDcNode(node, n);
         }
         this.circuit.nodes.push(node);
         this.placeLast();
+    }
+
+    /**
+     * Populate default label and properties of a newly added DC component.
+     *
+     * @param {object} node node being created
+     * @param {number} n numeric suffix
+     */
+    initDcNode(node, n) {
+        const defaults = {
+            DC_SOURCE: {label: 'V', props: {voltage: 5}},
+            DC_RESISTOR: {label: 'R', props: {resistance: 1000}},
+            DC_SWITCH: {label: 'S', props: {closed: 1}},
+            DC_LED: {label: 'D', props: {vf: 2, rOn: 20, maxCurrent: 0.03}},
+            DC_VOLTMETER: {label: 'VM'},
+            DC_AMMETER: {label: 'AM'},
+        };
+        const cfg = defaults[node.type];
+        if (!cfg) {
+            return;
+        }
+        node.label = cfg.label + n;
+        if (cfg.props) {
+            node.props = Object.assign({}, cfg.props);
+        }
     }
 
     /**
@@ -713,7 +808,7 @@ export class Workspace {
     async importJson(file) {
         try {
             const circuit = JSON.parse(await file.text());
-            const error = validate(circuit);
+            const error = isDcCircuit(circuit) ? validateDc(circuit) : validate(circuit);
             if (error) {
                 this.regions.status.textContent = t('status_import_error', error);
                 return;
@@ -830,6 +925,31 @@ export class Workspace {
             'prop-value': () => node && this.setProp(node, () => {
                 node.props = node.props || {};
                 node.props.value = Number(value);
+            }),
+            'prop-voltage': () => node && this.setProp(node, () => {
+                const v = Number(value);
+                if (Number.isFinite(v) && v >= 0 && v <= 100) {
+                    node.props = node.props || {};
+                    node.props.voltage = v;
+                }
+            }),
+            'prop-resistance': () => node && this.setProp(node, () => {
+                const r = Number(value);
+                if (Number.isFinite(r) && r >= 0.1 && r <= 10000000) {
+                    node.props = node.props || {};
+                    node.props.resistance = r;
+                }
+            }),
+            'prop-closed': () => node && this.setProp(node, () => {
+                node.props = node.props || {};
+                node.props.closed = Number(value) ? 1 : 0;
+            }),
+            'prop-vf': () => node && this.setProp(node, () => {
+                const vf = Number(value);
+                if (Number.isFinite(vf) && vf >= 0.1 && vf <= 10) {
+                    node.props = node.props || {};
+                    node.props.vf = vf;
+                }
             }),
             'connect-pin': () => node && this.connect(value, node.id + ':' + field.dataset.pin),
         };
@@ -1039,20 +1159,82 @@ export class Workspace {
     }
 
     /**
+     * Inspector fields specific to LogicLab DC components.
+     *
+     * @param {object} node circuit node
+     * @returns {object}
+     */
+    dcNodeContext(node) {
+        const dcp = DC_TYPES.includes(node.type) ? dcProps(node) : {};
+        return {
+            hasVoltage: node.type === 'DC_SOURCE',
+            voltage: dcp.voltage || 5,
+            hasResistance: node.type === 'DC_RESISTOR',
+            resistance: dcp.resistance || 1000,
+            hasClosed: node.type === 'DC_SWITCH',
+            closedOptions: [
+                {value: 1, label: t('switch_closed'), selected: dcp.closed === 1},
+                {value: 0, label: t('switch_open'), selected: dcp.closed === 0},
+            ],
+            hasVf: node.type === 'DC_LED',
+            vf: dcp.vf || 2,
+        };
+    }
+
+    /**
+     * Pin connection dropdowns for the selected node (digital or DC).
+     *
+     * @param {object} node circuit node
+     * @param {boolean} dcMode true in LogicLab DC mode
+     * @returns {object[]}
+     */
+    pinSelectsContext(node, dcMode) {
+        if (!this.editable) {
+            return [];
+        }
+        const sources = [];
+        this.circuit.nodes.forEach((n) => {
+            let list = [];
+            if (dcMode) {
+                list = dcPinsOf(n) || [];
+            } else if (pinsOf(n)) {
+                list = pinsOf(n).outputs;
+            }
+            list.forEach((pin) => {
+                const width = dcMode ? 1 : pinWidth(n, pin);
+                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')', width});
+            });
+        });
+        if (dcMode) {
+            return (dcPinsOf(node) || []).map((name) => ({
+                name,
+                fixed: false,
+                text: t('connect_pin', name),
+                options: [{value: '', label: t('unconnected'), selected: true}].concat(
+                    sources.filter((s) => s.value !== node.id + ':' + name)
+                        .map((s) => ({value: s.value, label: s.label, selected: false}))),
+            }));
+        }
+        const pins = pinsOf(node);
+        const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));
+        return pins ? pins.inputs.map((name) => ({
+            name,
+            fixed: this.circuit.wires.some((w) => w.to === node.id + ':' + name && w.locked) && !this.lockable,
+            text: t('connect_pin', name),
+            options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
+                sources.filter((s) => s.width === pinWidth(node, name))
+                    .map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
+        })) : [];
+    }
+
+    /**
      * Properties of one node for the template.
      *
      * @param {object} node circuit node
      * @returns {object}
      */
     nodeContext(node) {
-        const pins = pinsOf(node);
-        const sources = [];
-        this.circuit.nodes.forEach((n) => {
-            (pinsOf(n) ? pinsOf(n).outputs : []).forEach((pin) => {
-                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')', width: pinWidth(n, pin)});
-            });
-        });
-        const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));
+        const dcMode = isDcCircuit(this.circuit);
         const init = node.props && node.props.init !== undefined ? String(node.props.init) : '';
         const count = (node.props && node.props.inputs) || 2;
         const value = node.props && node.props.value ? 1 : 0;
@@ -1063,7 +1245,7 @@ export class Workspace {
             locked: !!node.locked,
             canEdit: this.editable && (!node.locked || this.lockable),
             lockable: this.lockable,
-            hasLabel: node.type !== 'CONST_0' && node.type !== 'CONST_1',
+            hasLabel: !['CONST_0', 'CONST_1', 'DC_GROUND'].includes(node.type),
             hasValue: node.type === 'INPUT' || node.type === 'CLOCK',
             valueOptions: [0, 1].map((v) => ({value: v, label: String(v), selected: v === value})),
             hasCount: GATES.includes(node.type) || node.type === 'JUNCTION',
@@ -1076,14 +1258,8 @@ export class Workspace {
             hasInit: SEQUENTIAL.includes(node.type),
             initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
                 ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),
-            pins: pins && this.editable ? pins.inputs.map((name) => ({
-                name,
-                fixed: this.circuit.wires.some((w) => w.to === node.id + ':' + name && w.locked) && !this.lockable,
-                text: t('connect_pin', name),
-                options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
-                    sources.filter((s) => s.width === pinWidth(node, name))
-                        .map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
-            })) : [],
+            ...this.dcNodeContext(node),
+            pins: this.pinSelectsContext(node, dcMode),
         };
     }
 
@@ -1106,10 +1282,38 @@ export class Workspace {
      * @returns {object}
      */
     analysisContext() {
+        if (isDcCircuit(this.circuit)) {
+            if (!this.dcResult || this.dcResult.status !== 'ok') {
+                return {hasTable: false, hasDcTable: false, message: this.statusText(true)};
+            }
+            const fmtI = (a) => (Math.abs(a) < 1 && Math.abs(a) >= 0.0001 ?
+                Number((a * 1000).toFixed(2)) + ' mA' : Number(a.toFixed(3)) + ' A');
+            const dcRows = this.circuit.nodes.filter((n) => DC_TYPES.includes(n.type) && n.type !== 'DC_GROUND').map((n) => {
+                const v = this.dcResult.voltages[n.id] || 0;
+                const cur = this.dcResult.currents[n.id] || 0;
+                let state = '';
+                let warn = false;
+                if (n.type === 'DC_LED' && this.dcResult.leds[n.id]) {
+                    const info = this.dcResult.leds[n.id];
+                    warn = info.overcurrent;
+                    state = info.overcurrent ? t('dc_led_overcurrent') : t(info.lit ? 'dc_led_lit' : 'dc_led_off');
+                } else if (n.type === 'DC_SWITCH') {
+                    state = t(dcProps(n).closed === 1 ? 'switch_closed' : 'switch_open');
+                }
+                return {
+                    label: n.label || n.id,
+                    voltage: Number(v.toFixed(3)) + ' V',
+                    current: fmtI(cur),
+                    state,
+                    warn,
+                };
+            });
+            return {hasTable: false, hasDcTable: dcRows.length > 0, dcRows, message: ''};
+        }
         const table = buildTable(this.circuit);
         if (!table) {
             const sequential = this.circuit.nodes.some((n) => SEQUENTIAL.includes(n.type));
-            return {hasTable: false, message: t(sequential ? 'no_table_sequential' : 'no_table_inputs')};
+            return {hasTable: false, hasDcTable: false, message: t(sequential ? 'no_table_sequential' : 'no_table_inputs')};
         }
         const bits = table.inputs.map((i) => (this.node(i.id).props && this.node(i.id).props.value ? 1 : 0));
         const current = currentRow(table, bits);

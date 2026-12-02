@@ -23,6 +23,8 @@
     Example context (json):
     {
         "hasTable": true,
+        "hasDcTable": false,
+        "dcRows": [],
         "message": "",
         "inputs": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
         "outputs": [{"id": "s", "label": "S"}],
@@ -47,9 +49,34 @@
     }
 }}
 <h3 class="logiclab-heading">{{#str}} analysis, filter_logiclab {{/str}}</h3>
-{{^hasTable}}
+{{#hasDcTable}}
+<div class="logiclab-table-wrap">
+    <table class="table table-sm logiclab-table">
+        <caption class="sr-only">{{#str}} dc_table_caption, filter_logiclab {{/str}}</caption>
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} dc_col_component, filter_logiclab {{/str}}</th>
+                <th scope="col">{{#str}} dc_col_voltage, filter_logiclab {{/str}}</th>
+                <th scope="col">{{#str}} dc_col_current, filter_logiclab {{/str}}</th>
+                <th scope="col">{{#str}} dc_col_state, filter_logiclab {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#dcRows}}
+            <tr {{#warn}}class="table-danger"{{/warn}}>
+                <td>{{label}}</td>
+                <td>{{voltage}}</td>
+                <td>{{current}}</td>
+                <td>{{state}}</td>
+            </tr>
+            {{/dcRows}}
+        </tbody>
+    </table>
+</div>
+{{/hasDcTable}}
+{{^hasTable}}{{^hasDcTable}}
 <p class="text-muted">{{message}}</p>
-{{/hasTable}}
+{{/hasDcTable}}{{/hasTable}}
 {{#hasTable}}
 <div class="logiclab-table-wrap">
     <table class="table table-sm logiclab-table">

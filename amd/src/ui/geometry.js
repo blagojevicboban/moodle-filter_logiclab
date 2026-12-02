@@ -23,10 +23,21 @@
 
 import {pinsOf, GATES, UNARY, SEQUENTIAL} from '../engine/gates';
 import {MACRO_TYPES} from '../engine/macros';
+import {DC_TYPES, dcPinsOf} from '../engine/dc';
 
 export const GRID = 20;
 const INVERTING = ['NAND', 'NOR', 'XNOR', 'NOT'];
 const BUBBLE = 10;
+
+const DC_SIZES = {
+    DC_RESISTOR: {w: 80, h: 40},
+    DC_SWITCH: {w: 80, h: 40},
+    DC_SOURCE: {w: 60, h: 40},
+    DC_LED: {w: 60, h: 40},
+    DC_VOLTMETER: {w: 60, h: 40},
+    DC_AMMETER: {w: 60, h: 40},
+    DC_GROUND: {w: 40, h: 40},
+};
 
 /**
  * Size of a node in grid units of pixels.
@@ -36,6 +47,9 @@ const BUBBLE = 10;
  */
 export function sizeOf(node) {
     const t = node.type;
+    if (DC_SIZES[t]) {
+        return DC_SIZES[t];
+    }
     if (GATES.includes(t) || UNARY.includes(t) || t === 'TRISTATE') {
         const n = pinsOf(node).inputs.length;
         return {w: 60, h: Math.max(40, n * 20)};
@@ -71,9 +85,21 @@ export function sizeOf(node) {
  * Pin positions relative to the node origin.
  *
  * @param {object} node circuit node
- * @returns {{inputs: object, outputs: object}} maps from pin name to {x, y}
+ * @returns {{inputs: object, outputs: object, dc?: object}} maps from pin name to {x, y}
  */
 export function pinPositions(node) {
+    if (DC_TYPES.includes(node.type)) {
+        const {w, h} = sizeOf(node);
+        const names = dcPinsOf(node) || [];
+        const dc = {};
+        if (node.type === 'DC_GROUND') {
+            dc.gnd = {x: w / 2, y: 0};
+        } else if (names.length === 2) {
+            dc[names[0]] = {x: 0, y: h / 2};
+            dc[names[1]] = {x: w, y: h / 2};
+        }
+        return {inputs: {}, outputs: {}, dc};
+    }
     const pins = pinsOf(node);
     const result = {inputs: {}, outputs: {}};
     if (!pins) {

@@ -24,12 +24,52 @@
 
 import {sizeOf, pinPositions, outline, iecOutline, routeWire, lane, GRID} from './geometry';
 import {SEQUENTIAL} from '../engine/gates';
+import {isDcCircuit, DC_TYPES, dcProps} from '../engine/dc';
 import {t} from './strings';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 3;
-const SWITCHES = ['INPUT', 'CLOCK', 'BUS_INPUT'];
+const SWITCHES = ['INPUT', 'CLOCK', 'BUS_INPUT', 'DC_SWITCH'];
+
+/**
+ * Format a resistance value in ohms with a compact unit.
+ *
+ * @param {number} r ohms
+ * @returns {string}
+ */
+function formatOhms(r) {
+    if (r >= 1e6) {
+        return Number((r / 1e6).toFixed(2)) + ' M\u03a9';
+    }
+    if (r >= 1e3) {
+        return Number((r / 1e3).toFixed(2)) + ' k\u03a9';
+    }
+    return Number(r.toFixed(1)) + ' \u03a9';
+}
+
+/**
+ * Format a current in A or mA.
+ *
+ * @param {number} a amperes
+ * @returns {string}
+ */
+function formatAmps(a) {
+    if (Math.abs(a) < 1 && Math.abs(a) >= 0.0001) {
+        return Number((a * 1000).toFixed(1)) + ' mA';
+    }
+    return Number(a.toFixed(2)) + ' A';
+}
+
+/**
+ * Format a voltage in V.
+ *
+ * @param {number} v volts
+ * @returns {string}
+ */
+function formatVolts(v) {
+    return Number(v.toFixed(2)) + ' V';
+}
 
 /**
  * Create an SVG element.
@@ -56,6 +96,42 @@ function svgEl(name, attrs = {}, parent = null) {
  */
 function valueClass(v) {
     return typeof v === 'number' && v > 1 ? 'vB' : 'v' + v;
+}
+
+/**
+ * CSS class suffix for a wire in digital or DC mode.
+ *
+ * @param {object} wire wire object
+ * @param {boolean} dcMode true in LogicLab DC mode
+ * @param {number|string} v digital value
+ * @param {object|null} dcResult DC solver result
+ * @returns {string}
+ */
+function wireClass(wire, dcMode, v, dcResult) {
+    if (!dcMode) {
+        return valueClass(v);
+    }
+    if (dcResult && dcResult.status === 'short_circuit') {
+        return 'dc-short';
+    }
+    const pv = dcResult && dcResult.status === 'ok' ? dcResult.pinVoltages[wire.from] : null;
+    return pv !== null && Math.abs(pv) > 0.05 ? 'dc-hot' : 'dc-gnd';
+}
+
+/**
+ * Tooltip value for a wire in digital or DC mode.
+ *
+ * @param {object} wire wire object
+ * @param {boolean} dcMode true in LogicLab DC mode
+ * @param {number|string} v digital value
+ * @param {object|null} dcResult DC solver result
+ * @returns {number|string}
+ */
+function wireShownValue(wire, dcMode, v, dcResult) {
+    if (dcMode && dcResult && dcResult.status === 'ok' && dcResult.pinVoltages[wire.from] !== undefined) {
+        return formatVolts(dcResult.pinVoltages[wire.from]);
+    }
+    return v;
 }
 
 export class Canvas {
@@ -181,9 +257,12 @@ export class Canvas {
      * @param {object} circuit circuit with positions
      * @param {function(string): (number|string)} valueOf value of an output pin key "node:pin"
      * @param {{type: string, id: string}|null} selection selected node or wire
+     * @param {object|null} [dcResult] DC solver result when in DC mode
      */
-    render(circuit, valueOf, selection) {
+    render(circuit, valueOf, selection, dcResult = null) {
         this.circuit = circuit;
+        this.dcResult = dcResult;
+        const dcMode = isDcCircuit(circuit);
         while (this.layer.firstChild) {
             this.layer.removeChild(this.layer.firstChild);
         }
@@ -195,19 +274,22 @@ export class Canvas {
             const [toId, toPin] = wire.to.split(':');
             const from = byId.get(fromId);
             const to = byId.get(toId);
-            const a = this.pinPoint(from, 'outputs', fromPin);
-            const b = this.pinPoint(to, 'inputs', toPin);
-            const v = valueOf(wire.from);
-            inputValue.set(wire.to, v);
+            const a = this.pinPoint(from, dcMode ? 'dc' : 'outputs', fromPin);
+            const b = this.pinPoint(to, dcMode ? 'dc' : 'inputs', toPin);
+            const v = dcMode ? '' : valueOf(wire.from);
+            if (!dcMode) {
+                inputValue.set(wire.to, v);
+            }
             const bottom = Math.max(from.y + sizeOf(from).h, to.y + sizeOf(to).h);
             const d = routeWire(a, b, lane(wire.from), bottom);
             const selected = selection && selection.type === 'wire' && selection.id === wire.id;
-            svgEl('path', {'d': d, 'class': 'logiclab-wire ' + valueClass(v) + (selected ? ' selected' : '') +
-                (wire.locked ? ' locked' : ''),
+            const cls = 'logiclab-wire ' + wireClass(wire, dcMode, v, dcResult);
+            svgEl('path', {'d': d, 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),
                 'aria-hidden': 'true'}, wires);
             const hit = svgEl('path', {'d': d, 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
             const title = svgEl('title', {}, hit);
-            title.textContent = t('wire_aria', {from: from.label || from.id, to: to.label || to.id, value: v});
+            const shown = wireShownValue(wire, dcMode, v, dcResult);
+            title.textContent = t('wire_aria', {from: from.label || from.id, to: to.label || to.id, value: shown});
         });
         circuit.nodes.forEach((node) => this.drawNode(node, valueOf, inputValue, selection));
         this.temp = svgEl('path', {'class': 'logiclab-temp-wire', 'd': ''}, this.layer);
@@ -248,6 +330,24 @@ export class Canvas {
      * @returns {number|string}
      */
     nodeValue(node, pins, valueOf, inputValue) {
+        if (DC_TYPES.includes(node.type)) {
+            if (!this.dcResult || this.dcResult.status !== 'ok') {
+                return '';
+            }
+            if (node.type === 'DC_AMMETER') {
+                return formatAmps(this.dcResult.currents[node.id] || 0);
+            }
+            if (node.type === 'DC_VOLTMETER') {
+                return formatVolts(this.dcResult.voltages[node.id] || 0);
+            }
+            if (node.type === 'DC_SOURCE') {
+                return formatVolts(dcProps(node).voltage);
+            }
+            if (node.type === 'DC_RESISTOR') {
+                return formatOhms(dcProps(node).resistance);
+            }
+            return '';
+        }
         let shown = '';
         if (node.type === 'OUTPUT' || node.type === 'BUS_OUTPUT') {
             shown = inputValue.get(node.id + ':in');
@@ -260,7 +360,7 @@ export class Canvas {
     }
 
     /**
-     * Draw the body of a component: gate outline, LED, switch, note or box.
+     * Draw the body of a component: gate outline, LED, switch, note, DC symbol or box.
      *
      * @param {Element} g node group
      * @param {object} node circuit node
@@ -268,6 +368,10 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue value arriving at each wired input pin
      */
     drawBody(g, node, value, inputValue) {
+        if (DC_TYPES.includes(node.type)) {
+            this.drawDcBody(g, node);
+            return;
+        }
         const {w, h} = sizeOf(node);
         const symbol = this.iec ? iecOutline(node) : outline(node);
         if (symbol) {
@@ -345,6 +449,88 @@ export class Canvas {
     }
 
     /**
+     * Draw schematic symbols for LogicLab DC mode components.
+     *
+     * @param {Element} g node group
+     * @param {object} node circuit node
+     */
+    drawDcBody(g, node) {
+        const {w, h} = sizeOf(node);
+        const ok = this.dcResult && this.dcResult.status === 'ok';
+        const p = dcProps(node);
+        if (node.type === 'DC_GROUND') {
+            svgEl('rect', {'x': 4, 'y': 0, 'width': 32, 'height': 34, 'fill': 'transparent'}, g);
+            svgEl('path', {'d': 'M20,0 V16 M6,16 H34 M11,22 H29 M16,28 H24', 'class': 'logiclab-dc-stroke'}, g);
+        } else if (node.type === 'DC_SOURCE') {
+            svgEl('path', {'d': `M0,20 H14 M46,20 H${w}`, 'class': 'logiclab-dc-stroke'}, g);
+            svgEl('circle', {'cx': 30, 'cy': 20, 'r': 16, 'class': 'logiclab-body'}, g);
+            this.text(g, 22, 24, '+', 'logiclab-dc-sign');
+            this.text(g, 38, 24, '\u2212', 'logiclab-dc-sign');
+            this.text(g, 30, h + 12, formatVolts(p.voltage), 'logiclab-dc-readout');
+        } else if (node.type === 'DC_RESISTOR') {
+            svgEl('path', {'d': `M0,20 H14 M66,20 H${w}`, 'class': 'logiclab-dc-stroke'}, g);
+            svgEl('rect', {'x': 14, 'y': 10, 'width': 52, 'height': 20, 'rx': 2, 'class': 'logiclab-body'}, g);
+            this.text(g, 40, 24, formatOhms(p.resistance), 'logiclab-dc-readout');
+        } else if (node.type === 'DC_SWITCH') {
+            const lever = p.closed === 1 ? 'M24,20 L56,20' : 'M24,20 L54,6';
+            svgEl('rect', {'x': 10, 'y': 4, 'width': 60, 'height': 32, 'fill': 'transparent'}, g);
+            svgEl('path', {'d': `M0,20 H24 M56,20 H${w} ${lever}`, 'class': 'logiclab-dc-stroke'}, g);
+            svgEl('circle', {'cx': 24, 'cy': 20, 'r': 3, 'class': 'logiclab-body'}, g);
+            svgEl('circle', {'cx': 56, 'cy': 20, 'r': 3, 'class': 'logiclab-body'}, g);
+        } else if (node.type === 'DC_LED') {
+            this.drawDcLed(g, node, w, h, ok);
+        } else if (node.type === 'DC_VOLTMETER' || node.type === 'DC_AMMETER') {
+            this.drawDcMeter(g, node, w, h, ok);
+        }
+    }
+
+    /**
+     * Draw a DC LED symbol with glow or overcurrent highlight.
+     *
+     * @param {Element} g node group
+     * @param {object} node LED node
+     * @param {number} w width
+     * @param {number} h height
+     * @param {boolean} ok solver status is ok
+     */
+    drawDcLed(g, node, w, h, ok) {
+        const info = ok && this.dcResult.leds[node.id] ? this.dcResult.leds[node.id] : {lit: false, overcurrent: false};
+        let cls = 'dc-led-off';
+        if (info.overcurrent) {
+            cls = 'dc-led-over';
+        } else if (info.lit) {
+            cls = 'dc-led-lit';
+        }
+        svgEl('circle', {'cx': 30, 'cy': 20, 'r': 16, 'class': 'logiclab-body ' + cls}, g);
+        svgEl('path', {'d': `M0,20 H20 M40,20 H${w} M20,11 L36,20 L20,29 Z M36,11 V29`, 'class': 'logiclab-dc-stroke'}, g);
+        if (ok) {
+            this.text(g, 30, h + 12, formatAmps(this.dcResult.currents[node.id] || 0), 'logiclab-dc-readout');
+        }
+    }
+
+    /**
+     * Draw a DC voltmeter or ammeter with live reading.
+     *
+     * @param {Element} g node group
+     * @param {object} node meter node
+     * @param {number} w width
+     * @param {number} h height
+     * @param {boolean} ok solver status is ok
+     */
+    drawDcMeter(g, node, w, h, ok) {
+        const isV = node.type === 'DC_VOLTMETER';
+        svgEl('path', {'d': `M0,20 H14 M46,20 H${w}`, 'class': 'logiclab-dc-stroke'}, g);
+        svgEl('circle', {'cx': 30, 'cy': 20, 'r': 16, 'class': 'logiclab-body dc-meter'}, g);
+        this.text(g, 30, 25, isV ? 'V' : 'A', 'logiclab-type');
+        let reading = '—';
+        if (ok) {
+            reading = isV ? formatVolts(this.dcResult.voltages[node.id] || 0) :
+                formatAmps(this.dcResult.currents[node.id] || 0);
+        }
+        this.text(g, 30, h + 12, reading, 'logiclab-dc-readout');
+    }
+
+    /**
      * Pin dots, pin names of flip-flops and the invisible hit areas.
      *
      * @param {Element} g node group
@@ -354,6 +540,15 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue input pin values
      */
     drawPins(g, node, pins, valueOf, inputValue) {
+        if (pins.dc) {
+            Object.keys(pins.dc).forEach((name) => {
+                const p = pins.dc[name];
+                svgEl('circle', {'cx': p.x, 'cy': p.y, 'r': 3.5, 'class': 'logiclab-pin dc-pin'}, g);
+                svgEl('circle', {'cx': p.x, 'cy': p.y, 'r': 9, 'class': 'logiclab-pin-hit', 'data-node': node.id,
+                    'data-pin': name, 'data-dir': 'dc'}, g);
+            });
+            return;
+        }
         const named = SEQUENTIAL.includes(node.type) ||
             ['SEVEN_SEG', 'TRISTATE', 'SUBCIRCUIT', 'SPLITTER', 'MERGER', 'ALU', 'RAM', 'ROM'].includes(node.type);
         Object.keys(pins.inputs).forEach((name) => {
@@ -453,7 +648,13 @@ export class Canvas {
             }
         } else if (d.kind === 'wire') {
             const node = this.circuit.nodes.find((n) => n.id === d.node);
-            const a = this.pinPoint(node, d.dir === 'out' ? 'outputs' : 'inputs', d.pin);
+            let dir = 'inputs';
+            if (d.dir === 'dc') {
+                dir = 'dc';
+            } else if (d.dir === 'out') {
+                dir = 'outputs';
+            }
+            const a = this.pinPoint(node, dir, d.pin);
             const b = this.modelPoint(e);
             this.temp.setAttribute('d', `M${a.x},${a.y} L${b.x},${b.y}`);
         }
@@ -481,7 +682,13 @@ export class Canvas {
             this.temp.setAttribute('d', '');
             const target = document.elementFromPoint(e.clientX, e.clientY);
             const pin = target && target.closest ? target.closest('[data-pin]') : null;
-            if (pin && pin.dataset.dir !== d.dir) {
+            if (pin && d.dir === 'dc' && pin.dataset.dir === 'dc') {
+                const mine = d.node + ':' + d.pin;
+                const other = pin.dataset.node + ':' + pin.dataset.pin;
+                if (mine !== other) {
+                    this.options.onConnect(mine, other);
+                }
+            } else if (pin && pin.dataset.dir !== d.dir && d.dir !== 'dc' && pin.dataset.dir !== 'dc') {
                 const mine = d.node + ':' + d.pin;
                 const other = pin.dataset.node + ':' + pin.dataset.pin;
                 this.options.onConnect(d.dir === 'out' ? mine : other, d.dir === 'out' ? other : mine);

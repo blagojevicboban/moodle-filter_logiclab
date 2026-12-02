@@ -25,16 +25,17 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS, getPreset} from '../../amd/src/ui/presets.js';
 import {validate} from '../../amd/src/engine/circuit.js';
+import {isDcCircuit, validateDc} from '../../amd/src/engine/dc.js';
 import {runCase} from '../../amd/src/engine/runner.js';
 import {buildTable} from '../../amd/src/engine/analyzer.js';
 
 const rowsOf = (id) => buildTable(getPreset(id));
 
 test('all presets validate and have positions', () => {
-    assert.equal(PRESETS.length, 33);
+    assert.equal(PRESETS.length, 37);
     for (const {id} of PRESETS) {
         const c = getPreset(id);
-        assert.equal(validate(c), null, id);
+        assert.equal(isDcCircuit(c) ? validateDc(c) : validate(c), null, id);
         assert.ok(c.nodes.every((n) => Number.isInteger(n.x) && Number.isInteger(n.y)), id + ' positions');
         assert.equal(new Set(c.nodes.map((n) => n.x + ',' + n.y)).size, c.nodes.length, id + ' overlapping nodes');
     }

@@ -349,8 +349,59 @@ const BUILDERS = {
             bus('mg', 'MERGER', 4), busOut('bo', 'Q', 4)],
         ['bi:out>sp:in', 'sp:b0>n0:in0', 'sp:b1>n1:in0', 'sp:b2>n2:in0', 'sp:b3>n3:in0', 'n0:out>mg:b0', 'n1:out>mg:b1',
             'n2:out>mg:b2', 'n3:out>mg:b3', 'mg:out>bo:in']),
+    'p34_dc_ohms_law': () => buildDc('p34_dc_ohms_law', [
+        {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 5}},
+        {id: 'am1', type: 'DC_AMMETER', label: 'A1', x: 160, y: 40},
+        {id: 'r1', type: 'DC_RESISTOR', label: 'R1', x: 280, y: 40, props: {resistance: 1000}},
+        {id: 'vm1', type: 'DC_VOLTMETER', label: 'VM1', x: 290, y: 140},
+        {id: 'gnd', type: 'DC_GROUND', x: 180, y: 200},
+    ], ['v1:p>am1:p', 'am1:n>r1:a', 'r1:b>v1:n', 'v1:n>gnd:gnd', 'r1:a>vm1:p', 'r1:b>vm1:n']),
+    'p35_dc_voltage_divider': () => buildDc('p35_dc_voltage_divider', [
+        {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 10}},
+        {id: 'r1', type: 'DC_RESISTOR', label: 'R1', x: 160, y: 40, props: {resistance: 1000}},
+        {id: 'r2', type: 'DC_RESISTOR', label: 'R2', x: 300, y: 40, props: {resistance: 3000}},
+        {id: 'vm1', type: 'DC_VOLTMETER', label: 'Vout', x: 310, y: 140},
+        {id: 'gnd', type: 'DC_GROUND', x: 180, y: 200},
+    ], ['v1:p>r1:a', 'r1:b>r2:a', 'r2:b>v1:n', 'v1:n>gnd:gnd', 'r2:a>vm1:p', 'r2:b>vm1:n']),
+    'p36_dc_parallel_kcl': () => buildDc('p36_dc_parallel_kcl', [
+        {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 12}},
+        {id: 'am0', type: 'DC_AMMETER', label: 'Itot', x: 140, y: 120},
+        {id: 'r1', type: 'DC_RESISTOR', label: 'R1', x: 260, y: 40, props: {resistance: 600}},
+        {id: 'am1', type: 'DC_AMMETER', label: 'I1', x: 380, y: 40},
+        {id: 'r2', type: 'DC_RESISTOR', label: 'R2', x: 260, y: 160, props: {resistance: 300}},
+        {id: 'am2', type: 'DC_AMMETER', label: 'I2', x: 380, y: 160},
+        {id: 'gnd', type: 'DC_GROUND', x: 200, y: 240},
+    ], ['v1:p>am0:p', 'am0:n>r1:a', 'am0:n>r2:a', 'r1:b>am1:p', 'r2:b>am2:p', 'am1:n>v1:n', 'am2:n>v1:n', 'v1:n>gnd:gnd']),
+    'p37_dc_led_switch': () => buildDc('p37_dc_led_switch', [
+        {id: 'v1', type: 'DC_SOURCE', label: 'V1', x: 40, y: 120, props: {voltage: 5}},
+        {id: 's1', type: 'DC_SWITCH', label: 'S1', x: 140, y: 40, props: {closed: 1}},
+        {id: 'r1', type: 'DC_RESISTOR', label: 'R1', x: 260, y: 40, props: {resistance: 150}},
+        {id: 'd1', type: 'DC_LED', label: 'LED1', x: 380, y: 40, props: {vf: 2, rOn: 20, maxCurrent: 0.03}},
+        {id: 'am1', type: 'DC_AMMETER', label: 'I', x: 380, y: 140},
+        {id: 'gnd', type: 'DC_GROUND', x: 200, y: 200},
+    ], ['v1:p>s1:a', 's1:b>r1:a', 'r1:b>d1:a', 'd1:k>am1:p', 'am1:n>v1:n', 'v1:n>gnd:gnd']),
 };
 /* eslint-enable max-len */
+
+/**
+ * Build a LogicLab DC mode preset with explicit positions.
+ *
+ * @param {string} id preset id
+ * @param {object[]} nodes positioned DC nodes
+ * @param {string[]} wires wires as "node:pin>node:pin"
+ * @returns {object} logiclab-v1 DC circuit
+ */
+function buildDc(id, nodes, wires) {
+    return {
+        schema: 'logiclab-v1',
+        meta: {preset: id, mode: 'dc'},
+        nodes,
+        wires: wires.map((spec, i) => {
+            const [from, to] = spec.split('>');
+            return {id: 'w' + (i + 1), from, to};
+        }),
+    };
+}
 
 /**
  * Add integrated circuit definitions to a preset.
@@ -412,6 +463,10 @@ export const PRESETS = [
     {id: 'p31_alu', group: 'msi'},
     {id: 'p32_ram', group: 'seq'},
     {id: 'p33_rom_display', group: 'msi'},
+    {id: 'p34_dc_ohms_law', group: 'dc'},
+    {id: 'p35_dc_voltage_divider', group: 'dc'},
+    {id: 'p36_dc_parallel_kcl', group: 'dc'},
+    {id: 'p37_dc_led_switch', group: 'dc'},
 ];
 
 /**

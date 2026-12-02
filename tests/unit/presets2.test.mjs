@@ -25,6 +25,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS, getPreset} from '../../amd/src/ui/presets.js';
 import {validate, analyse} from '../../amd/src/engine/circuit.js';
+import {isDcCircuit, validateDc, solveDc} from '../../amd/src/engine/dc.js';
 import {runCase} from '../../amd/src/engine/runner.js';
 import {buildTable} from '../../amd/src/engine/analyzer.js';
 import {Simulator} from '../../amd/src/engine/simulator.js';
@@ -36,17 +37,36 @@ const sequence = (id, clock, outputs, steps) => runCase({circuit: getPreset(id),
     .steps.map((s) => outputs.map((o) => s.out[o]).join(''));
 const pulses = (n) => Array.from({length: n}, () => ({clock: 'pulse'}));
 
-test('there are 33 presets, all valid, laid out without overlap, with titles and descriptions', () => {
-    assert.equal(PRESETS.length, 33);
-    assert.deepEqual(PRESETS.map((p) => p.id.slice(1, 3)), Array.from({length: 33}, (_, i) => String(i + 1).padStart(2, '0')));
+test('there are 37 presets, all valid, laid out without overlap, with titles and descriptions', () => {
+    assert.equal(PRESETS.length, 37);
+    assert.deepEqual(PRESETS.map((p) => p.id.slice(1, 3)), Array.from({length: 37}, (_, i) => String(i + 1).padStart(2, '0')));
     for (const {id, group} of PRESETS) {
         const c = getPreset(id);
-        assert.equal(validate(c), null, id);
+        assert.equal(isDcCircuit(c) ? validateDc(c) : validate(c), null, id);
         assert.equal(new Set(c.nodes.map((n) => n.x + ',' + n.y)).size, c.nodes.length, id + ' overlap');
         assert.ok(STR['preset_' + id + '_title'] && STR['preset_' + id + '_desc'], id + ' strings');
         assert.ok(STR['group_' + group], group);
-        assert.ok(analyse(c).gates >= 1, id);
+        if (isDcCircuit(c)) {
+            assert.equal(solveDc(c).status, 'ok', id);
+        } else {
+            assert.ok(analyse(c).gates >= 1, id);
+        }
     }
+});
+
+test('DC presets satisfy Ohm and Kirchhoff laws', () => {
+    const ohm = solveDc(getPreset('p34_dc_ohms_law'));
+    assert.equal(ohm.voltages.vm1, 5);
+    assert.equal(ohm.currents.am1, 0.005);
+    const div = solveDc(getPreset('p35_dc_voltage_divider'));
+    assert.equal(div.voltages.vm1, 7.5);
+    const kcl = solveDc(getPreset('p36_dc_parallel_kcl'));
+    assert.equal(kcl.currents.am1, 0.02);
+    assert.equal(kcl.currents.am2, 0.04);
+    assert.equal(kcl.currents.am0, 0.06);
+    const led = solveDc(getPreset('p37_dc_led_switch'));
+    assert.equal(led.leds.d1.lit, true);
+    assert.equal(led.leds.d1.overcurrent, false);
 });
 
 test('2-bit adder adds all 16 combinations', () => {

@@ -57,6 +57,14 @@
             "countOptions": [],
             "hasInit": false,
             "initOptions": [],
+            "hasVoltage": false,
+            "voltage": 5,
+            "hasResistance": false,
+            "resistance": 1000,
+            "hasClosed": false,
+            "closedOptions": [],
+            "hasVf": false,
+            "vf": 2,
             "pins": []
         }
     }
@@ -155,6 +163,32 @@
     </select>
 </label>
 {{/hasInit}}
+{{#hasVoltage}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_voltage, filter_logiclab {{/str}}</span>
+    <input type="number" step="0.5" min="0" max="100" class="form-control form-control-sm" data-action="prop-voltage" value="{{voltage}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasVoltage}}
+{{#hasResistance}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_resistance, filter_logiclab {{/str}}</span>
+    <input type="number" step="10" min="0.1" max="10000000" class="form-control form-control-sm" data-action="prop-resistance" value="{{resistance}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasResistance}}
+{{#hasClosed}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_closed, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-closed">
+        {{#closedOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/closedOptions}}
+    </select>
+</label>
+{{/hasClosed}}
+{{#hasVf}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_vf, filter_logiclab {{/str}}</span>
+    <input type="number" step="0.1" min="0.1" max="10" class="form-control form-control-sm" data-action="prop-vf" value="{{vf}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasVf}}
 {{#pins}}
 <label class="logiclab-field">
     <span>{{text}}</span>

@@ -422,3 +422,51 @@
     fill: currentcolor;
     font-size: 12px;
 }
+
+/* LogicLab DC mode. */
+.logiclab-svg .logiclab-dc-stroke {
+    fill: none;
+    stroke: var(--ll-line);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.logiclab-svg .logiclab-dc-sign {
+    font-size: 13px;
+    font-weight: 700;
+    fill: currentcolor;
+}
+
+.logiclab-svg .logiclab-dc-readout {
+    font-size: 11px;
+    font-weight: 600;
+    fill: currentcolor;
+}
+
+.logiclab-svg .logiclab-wire.dc-hot {
+    stroke: #d97706;
+}
+
+.logiclab-svg .logiclab-wire.dc-gnd {
+    stroke: var(--ll-zero);
+}
+
+.logiclab-svg .logiclab-wire.dc-short {
+    stroke: #dc2626;
+    stroke-dasharray: 5 3;
+}
+
+.logiclab-svg .logiclab-body.dc-led-lit {
+    fill: rgba(234, 179, 8, 0.45);
+    stroke: #ca8a04;
+}
+
+.logiclab-svg .logiclab-body.dc-led-over {
+    fill: rgba(220, 38, 38, 0.45);
+    stroke: #dc2626;
+}
+
+.logiclab-svg .logiclab-body.dc-meter {
+    fill: rgba(15, 108, 191, 0.14);
+}
