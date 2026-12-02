@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {sizeOf, pinPositions, outline, iecOutline, GRID} from './geometry';
+import {sizeOf, pinPositions, outline, iecOutline, routeWire, lane, GRID} from './geometry';
 import {SEQUENTIAL} from '../engine/gates';
 import {t} from './strings';
 
@@ -199,9 +199,8 @@ export class Canvas {
             const b = this.pinPoint(to, 'inputs', toPin);
             const v = valueOf(wire.from);
             inputValue.set(wire.to, v);
-            const mid = b.x > a.x + 10 ? (a.x + b.x) / 2 : a.x + 12;
-            const d = b.x > a.x + 10 ? `M${a.x},${a.y} H${mid} V${b.y} H${b.x}` :
-                `M${a.x},${a.y} H${mid} V${(a.y + b.y) / 2} H${b.x - 12} V${b.y} H${b.x}`;
+            const bottom = Math.max(from.y + sizeOf(from).h, to.y + sizeOf(to).h);
+            const d = routeWire(a, b, lane(wire.from), bottom);
             const selected = selection && selection.type === 'wire' && selection.id === wire.id;
             svgEl('path', {'d': d, 'class': 'logiclab-wire ' + valueClass(v) + (selected ? ' selected' : '') +
                 (wire.locked ? ' locked' : ''),

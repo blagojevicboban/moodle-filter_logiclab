@@ -4,6 +4,7 @@
 
 - Tri-state buffer (TRISTATE) and bus junction (JUNCTION) with the new value Z (high impedance); shared-bus exercise 28.
 - Z is shown on LEDs, pins and wires; gates and flip-flops read Z as X.
+- Better wire routing: feedback wires go round below the components, wires from different sources use separate lanes.
 - IEC 60617 rectangular gate symbols (toggle next to the clock buttons).
 - Export the drawing as SVG or PNG for worksheets, and the circuit as Verilog.
 

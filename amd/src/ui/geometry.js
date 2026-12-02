@@ -140,3 +140,37 @@ export function iecOutline(node) {
         label: IEC_LABEL[t],
     };
 }
+
+/**
+ * Number 0 to 4 that spreads the vertical segments of wires from different sources, so that they do not lie on one another.
+ *
+ * @param {string} key source pin key "node:pin"
+ * @returns {number}
+ */
+export function lane(key) {
+    let h = 0;
+    for (let i = 0; i < key.length; i++) {
+        h = (h * 31 + key.charCodeAt(i)) % 997;
+    }
+    return h % 5;
+}
+
+/**
+ * Path of a wire made of horizontal and vertical segments only. A forward wire has its vertical segment between the
+ * pins, shifted by its lane; a wire that runs back (feedback) leaves the pin, goes round below both components and enters
+ * the target from the left, so it never crosses the bodies.
+ *
+ * @param {{x: number, y: number}} a output pin position
+ * @param {{x: number, y: number}} b input pin position
+ * @param {number} laneNo spread number from lane()
+ * @param {number} bottom lowest y of the source and target components
+ * @returns {string} SVG path data
+ */
+export function routeWire(a, b, laneNo, bottom) {
+    if (b.x > a.x + 24) {
+        const mid = Math.min(b.x - 8, Math.max(a.x + 8, (a.x + b.x) / 2 + (laneNo - 2) * 4));
+        return `M${a.x},${a.y} H${mid} V${b.y} H${b.x}`;
+    }
+    const channel = bottom + 16 + laneNo * 4;
+    return `M${a.x},${a.y} H${a.x + 12 + laneNo * 2} V${channel} H${b.x - 12 - laneNo * 2} V${b.y} H${b.x}`;
+}
