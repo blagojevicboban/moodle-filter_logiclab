@@ -137,6 +137,7 @@ $string['status_step'] = 'Korak {$a}: signali su se pomerili za jednu kapiju.';
 $string['status_step_limit'] = 'Signali se stalno menjaju: kolo osciluje.';
 $string['step_mode'] = 'Korak po korak';
 $string['step_next'] = 'Sledeći korak';
+$string['symbols_iec'] = 'IEC simboli';
 $string['tick'] = 'Impuls takta';
 $string['timing'] = 'Vremenski dijagram';
 $string['timing_clear'] = 'Obriši dijagram';

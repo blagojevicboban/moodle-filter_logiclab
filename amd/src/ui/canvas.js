@@ -22,7 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {sizeOf, pinPositions, outline, GRID} from './geometry';
+import {sizeOf, pinPositions, outline, iecOutline, GRID} from './geometry';
 import {SEQUENTIAL} from '../engine/gates';
 import {t} from './strings';
 
@@ -68,6 +68,7 @@ export class Canvas {
         this.options = options;
         this.view = {x: 20, y: 20, k: 1};
         this.drag = null;
+        this.iec = false;
         this.circuit = null;
         this.svg = svgEl('svg', {'class': 'logiclab-svg', 'role': 'group', 'aria-label': t('canvas_label')});
         this.layer = svgEl('g', {'class': 'logiclab-view'}, this.svg);
@@ -269,9 +270,12 @@ export class Canvas {
      */
     drawBody(g, node, value, inputValue) {
         const {w, h} = sizeOf(node);
-        const symbol = outline(node);
+        const symbol = this.iec ? iecOutline(node) : outline(node);
         if (symbol) {
             symbol.paths.forEach((d) => svgEl('path', {'d': d, 'class': 'logiclab-body'}, g));
+            if (symbol.label) {
+                this.text(g, (w - (symbol.bubble ? 10 : 0)) / 2, h / 2 + 5, symbol.label, 'logiclab-type');
+            }
             if (symbol.bubble) {
                 const b = symbol.bubble;
                 svgEl('circle', {'cx': b.cx, 'cy': b.cy, 'r': b.r, 'class': 'logiclab-body'}, g);

@@ -242,6 +242,17 @@ export class Workspace {
     }
 
     /**
+     * Switch between ANSI (distinctive shapes) and IEC (rectangles) gate symbols.
+     */
+    toggleSymbols() {
+        this.canvas.iec = !this.canvas.iec;
+        this.root.querySelectorAll('[data-action="symbols"]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(this.canvas.iec));
+        });
+        this.refresh();
+    }
+
+    /**
      * Switch the step-by-step mode on or off.
      */
     toggleStepMode() {
@@ -591,6 +602,7 @@ export class Workspace {
             'zoom-out': () => this.canvas.zoom(0.8),
             'fit': () => this.canvas.fit(),
             'tick': () => this.tick(),
+            'symbols': () => this.toggleSymbols(),
             'auto-clock': () => this.toggleAutoClock(),
             'step-mode': () => this.toggleStepMode(),
             'step-next': () => this.stepOnce(),

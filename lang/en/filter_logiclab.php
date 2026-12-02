@@ -137,6 +137,7 @@ $string['status_step'] = 'Step {$a}: the signals moved one gate further.';
 $string['status_step_limit'] = 'The signals keep changing: the circuit oscillates.';
 $string['step_mode'] = 'Step by step';
 $string['step_next'] = 'Next step';
+$string['symbols_iec'] = 'IEC symbols';
 $string['tick'] = 'Clock pulse';
 $string['timing'] = 'Timing diagram';
 $string['timing_clear'] = 'Clear the diagram';

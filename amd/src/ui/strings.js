@@ -102,6 +102,7 @@ export const STR = {
     status_step: 'Step {$a}: the signals moved one gate further.',
     status_stable: 'The circuit is stable after {$a} steps.',
     status_step_limit: 'The signals keep changing: the circuit oscillates.',
+    'symbols_iec': 'IEC symbols',
     'export': 'Export JSON',
     'export_svg': 'Export SVG',
     'export_png': 'Export PNG',

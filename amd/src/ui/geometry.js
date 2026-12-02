@@ -114,3 +114,29 @@ export function outline(node) {
     }
     return {paths, bubble};
 }
+
+/** Text inside an IEC 60617 rectangle. */
+const IEC_LABEL = {
+    AND: '&', NAND: '&', OR: '≥1', NOR: '≥1', XOR: '=1', XNOR: '=1', NOT: '1', BUFFER: '1', TRISTATE: '1▽',
+};
+
+/**
+ * IEC 60617 rectangular symbol of a gate, or null for components drawn as boxes.
+ *
+ * @param {object} node circuit node
+ * @returns {{paths: string[], bubble: ({cx: number, cy: number, r: number}|null), label: string}|null}
+ */
+export function iecOutline(node) {
+    const t = node.type;
+    if (!IEC_LABEL[t]) {
+        return null;
+    }
+    const {w, h} = sizeOf(node);
+    const inverting = INVERTING.includes(t);
+    const bw = inverting ? w - BUBBLE : w;
+    return {
+        paths: [`M0,0 H${bw} V${h} H0 Z`],
+        bubble: inverting ? {cx: bw + BUBBLE / 2, cy: h / 2, r: BUBBLE / 2} : null,
+        label: IEC_LABEL[t],
+    };
+}
