@@ -1,48 +1,42 @@
 <div>
-  <p><strong>LogicLab: Digital Logic Simulator in Moodle Pages</strong></p>
-  <p><em>Draw, switch and measure logic circuits in the browser: gates, flip-flops, counters and adders, with truth tables, Karnaugh maps and timing diagrams. No installation, no external server.</em></p>
+  <p><strong>LogicLab: Digital Logic and DC Circuit Simulator in Moodle Pages</strong></p>
+  <p><em>Draw, switch and measure digital logic and DC circuits in the browser: gates, flip-flops, buses, custom ICs, ALU/RAM/ROM, truth tables, Karnaugh maps, timing diagrams and Ohm/Kirchhoff DC mode. Zero installation, no external server.</em></p>
   <div>
     <a href="https://github.com/blagojevicboban/moodle-filter_logiclab/actions" target="_blank" rel="noreferrer noopener"><img src="https://github.com/blagojevicboban/moodle-filter_logiclab/actions/workflows/ci.yml/badge.svg" alt="Moodle Plugin CI"></a>
     <a href="https://moodle.org" target="_blank" rel="noreferrer noopener"><img src="https://img.shields.io/badge/Moodle-4.5%20to%205.3-orange.svg" alt="Moodle 4.5 to 5.3"></a>
     <a href="https://github.com/blagojevicboban/moodle-filter_logiclab" target="_blank" rel="noreferrer noopener"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg" alt="License GPL v3"></a>
   </div>
+  <p><strong>Live demo:</strong> <a href="https://demo.codelabedu.com/course/view.php?id=14" target="_blank" rel="noreferrer noopener">LogicLab English demo</a> | <a href="https://demo.codelabedu.com/course/view.php?id=15" target="_blank" rel="noreferrer noopener">LogicLab Serbian demo</a> (guest access, or log in as teacher / Demo-2026).</p>
 
   <hr>
-  <p><strong>What's New in v0.2.0</strong></p>
+  <p><strong>What's New in v0.3.0</strong></p>
   <ul>
-    <li><strong>Analysis:</strong> a Karnaugh map with coloured groups for two to four variables, and a timing diagram of switches, clocks and LEDs.</li>
-    <li><strong>Teaching modes:</strong> step by step, where the signals move one gate at a time.</li>
-    <li><strong>27 exercises:</strong> adders, comparator, multiplexer, decoder, BCD to seven-segment, counters, JK flip-flop, electronic lock, traffic light, alarm and two find-the-fault labs.</li>
-    <li><strong>New parts:</strong> seven-segment display, locked components and wires, limits on which components students may use.</li>
-    <li><strong>Languages:</strong> English, Serbian Latin and Serbian Cyrillic.</li>
+    <li><strong>LogicLab DC mode:</strong> steady-state DC circuit simulator (MNA solver) with voltage sources, ground, resistors, switches, LEDs with overcurrent warnings, voltmeters, ammeters and 4 Ohm/Kirchhoff exercises.</li>
+    <li><strong>Buses, custom ICs and memory blocks:</strong> 2 to 16-bit buses, splitters, mergers, reusable custom integrated circuits, 2 to 8-bit ALU, RAM and editable ROM blocks.</li>
+    <li><strong>Tri-state logic and IEC symbols:</strong> high-impedance Z state, tri-state buffers, bus junctions, ANSI/IEC symbol toggle and orthogonal wire routing.</li>
+    <li><strong>Export:</strong> download standalone SVG or PNG diagrams for worksheets, or export digital circuits as Verilog.</li>
+    <li><strong>37 ready exercises:</strong> from basic gates and Karnaugh minimisation to 4-bit ALU, RAM, ROM 7-segment display and DC circuits.</li>
   </ul>
 
   <hr>
   <p><strong>Core features</strong></p>
   <ul>
-    <li><strong>Drawing area:</strong> drag components onto a grid, draw wires between pins, zoom and pan, undo and redo, touch support. Every pin can also be connected from the keyboard in the properties panel.</li>
-    <li><strong>Components:</strong> switches, clock, constants, LEDs, seven-segment display, AND, OR, NOT, NAND, NOR, XOR, XNOR, buffer, SR latch and D, T and JK flip-flops.</li>
-    <li><strong>Honest simulation:</strong> three-valued logic (0, 1 and unknown), so an unconnected input or a latch that has not been set shows X. A circuit that oscillates is reported instead of freezing the page.</li>
-    <li><strong>Truth table and expressions:</strong> the row that matches the switches is highlighted, with canonical and minimal Boolean expressions (Quine-McCluskey).</li>
-    <li><strong>Clock:</strong> pulse button, automatic clock and step-by-step propagation.</li>
-    <li><strong>Embed anywhere:</strong> pages, books, lessons and quiz text, as an editable sandbox or as a read-only circuit where students only operate the switches.</li>
-    <li><strong>Export and import:</strong> circuits are plain JSON.</li>
+    <li><strong>Drawing area:</strong> drag components onto a grid, orthogonal wire routing, zoom and pan, undo and redo, touch support and full keyboard wiring in the properties panel.</li>
+    <li><strong>Digital components:</strong> switches, clock, constants, LEDs, seven-segment display, AND, OR, NOT, NAND, NOR, XOR, XNOR, buffer, tri-state buffer, bus junction, SR latch, D/T/JK flip-flops, multi-bit buses, custom ICs, ALU, RAM and ROM.</li>
+    <li><strong>Honest 4-state simulation:</strong> 0, 1, X (unknown/conflict) and Z (high impedance), with oscillation detection that never freezes the browser.</li>
+    <li><strong>Pedagogical analysis:</strong> live truth table with highlighted active row, canonical and minimal Boolean expressions (Quine-McCluskey), interactive 2 to 4-variable Karnaugh map, timing diagram and step-by-step signal propagation.</li>
+    <li><strong>LogicLab DC mode:</strong> voltage sources, ground, resistors, switches, LEDs, voltmeters and ammeters with live readings and measurements table.</li>
+    <li><strong>Embed anywhere:</strong> pages, books, lessons and quiz text, as an editable sandbox or read-only viewer.</li>
+    <li><strong>Languages:</strong> English, Serbian Latin and Serbian Cyrillic.</li>
   </ul>
 
   <hr>
   <p><strong>The LogicLab plugins</strong></p>
   <p>LogicLab has three plugins that work together. Install the filter first.</p>
   <ul>
-    <li><strong>LogicLab Digital Logic Simulator (filter_logiclab):</strong> the simulator and the exercises. Runs in the browser; nothing to install on a server. (this plugin)</li>
+    <li><strong>LogicLab Digital Logic Simulator (filter_logiclab):</strong> the simulator and 37 exercises. Runs in the browser; nothing to install on a server. (this plugin)</li>
     <li><strong>Tiny LogicLab (tiny_logiclab):</strong> a TinyMCE button that inserts and edits circuits in pages, books, lessons and quiz text.</li>
-    <li><strong>LogicLab circuit question type (qtype_logiclab):</strong> auto-graded circuit questions; the server recomputes the grade from the submitted circuit.</li>
-  </ul>
-
-  <hr>
-  <p><strong>How to use</strong></p>
-  <ul>
-    <li>Enable the filter in Site administration, Plugins, Filters, then add an embed to any text: a div with data-logiclab="1" and data-preset set to an exercise id, or use the Tiny LogicLab button.</li>
-    <li>Attributes: data-mode (sandbox or readonly), data-analyzer="0" hides the truth table, data-presets="0" hides the exercise menu, data-circuit holds a logiclab-v1 circuit.</li>
+    <li><strong>LogicLab circuit question type (qtype_logiclab):</strong> auto-graded digital and DC circuit questions; the PHP server recomputes the grade from the submitted circuit.</li>
   </ul>
 
   <hr>
