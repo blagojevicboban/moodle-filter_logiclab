@@ -1,0 +1,111 @@
+# LogicLab simulation semantics (normative, `logiclab-v1`)
+
+This document is the single source of truth for what a circuit means. The JavaScript engine
+(`amd/src/engine/`) and the PHP verifier (`qtype_logiclab\local\verifier`) must both follow it.
+The golden corpus in `tests/fixtures/golden/` encodes it; `tests/golden/reference.mjs` is a small
+reference interpreter that proves the corpus is consistent. A behaviour that is not written here
+is undefined and must not be relied on.
+
+## 1. Values
+
+Three logic values: `0`, `1`, `X` (unknown: floating input, uninitialised state, conflict, oscillation).
+`Z` (high impedance) is not part of v1; it arrives with `TRISTATE` and buses in v1.2.
+
+## 2. Components and pins
+
+| Type | Input pins | Output pins | Notes |
+|---|---|---|---|
+| `INPUT` | | `out` | value `props.value` (0/1), overridden by test vectors |
+| `CONST_0`, `CONST_1` | | `out` | |
+| `OUTPUT` | `in` | | observed value = value on `in` |
+| `AND OR NAND NOR XOR XNOR` | `in0` .. `in{n-1}`, `n = props.inputs`, 2..4, default 2 | `out` | |
+| `NOT`, `BUFFER` | `in0` | `out` | |
+| `D_FF` | `D`, `CLK`, `SET`*, `RESET`* | `Q`, `QN` | rising-edge triggered |
+| `T_FF` | `T`, `CLK`, `SET`*, `RESET`* | `Q`, `QN` | |
+| `JK_FF` | `J`, `K`, `CLK`, `SET`*, `RESET`* | `Q`, `QN` | |
+| `SR_LATCH` | `S`, `R` | `Q`, `QN` | level sensitive |
+
+`*` optional pin: when unconnected it reads `0`. Every other unconnected input pin reads `X`.
+`QN` is always `NOT Q` of the same delta. A wire is `{"from": "node:outputPin", "to": "node:inputPin"}`.
+An output pin may feed any number of wires; an input pin accepts exactly one wire.
+
+## 3. Gate functions (three-valued, Kleene)
+
+- `AND`: `0` if any input is `0`; else `X` if any input is `X`; else `1`.
+- `OR`: `1` if any input is `1`; else `X` if any input is `X`; else `0`.
+- `NOT`: `0`/`1` swap, `X` stays `X`. `BUFFER`: identity.
+- `XOR`: `X` if any input is `X`; else parity (1 when an odd number of inputs is 1). `XNOR` = `NOT XOR`.
+- `NAND` = `NOT AND`, `NOR` = `NOT OR`.
+
+## 4. Sequential elements
+
+Let `Qp` be the previous value of `Q`. Power-up value of `Q` is `props.init` (0 or 1) if present, else `X`.
+
+1. **Asynchronous controls first.** If `SET` or `RESET` reads `X`: `Q = X`. Else both `1`: `Q = X` (conflict).
+   `SET = 1`: `Q = 1`. `RESET = 1`: `Q = 0`. Otherwise go to step 2.
+2. **Clock edge.** An edge happens exactly when `lastClk = 0` and `CLK = 1` (rising). `X` never triggers an edge
+   (`X -> 1` and `0 -> X` are not edges). `lastClk` is the value `CLK` had in the previous delta (power-up: `X`).
+3. On an edge: `D_FF`: `Q = D`. `T_FF`: `T = 1` -> `NOT Qp`, `T = 0` -> `Qp`, `T = X` -> `X`.
+   `JK_FF`: `J` or `K` is `X` -> `X`; `00` -> `Qp`; `10` -> `1`; `01` -> `0`; `11` -> `NOT Qp`.
+4. No edge: `Q = Qp`.
+
+`SR_LATCH` (level sensitive): `S` or `R` is `X` -> `X`; `S = R = 1` -> `X` (forbidden state); `S = 1` -> `1`;
+`R = 1` -> `0`; `S = R = 0` -> `Qp`.
+
+All sequential elements sample the values of the **previous delta** (section 5), so a shift register of
+flip-flops on one clock shifts by exactly one place per edge (no race).
+
+## 5. Evaluation: Jacobi deltas
+
+The circuit state is the value of every output pin plus `lastClk` of every flip-flop.
+
+- **Power-up state:** `INPUT`/`CONST` outputs have their values, flip-flop `Q` has its `init` or `X`,
+  every gate output is `X`, `lastClk = X`. Power-up is always followed by `settle` (below).
+- **One delta:** every node computes its new outputs from the values of the **previous delta** only
+  (all nodes in parallel; evaluation order never matters). `lastClk` becomes the `CLK` value read in this delta.
+- **Settle:** repeat deltas until a delta changes nothing (fixed point). Limit `L = max(100, nodes + 2)` deltas,
+  where `nodes` is the node count. If delta number `L` still changed something, the circuit **oscillates**:
+  every output pin whose value differs between delta `L-1` and delta `L` becomes `X`, the others keep their
+  value, and `settle` stops with `osc = true`. Oscillation is a result, not an error.
+- Feedback starting from `X` stays `X` (a `NOT` wired to itself settles at `X`, not an oscillation).
+  Oscillation needs a defined value to start from, e.g. releasing a NOR latch from `S = R = 1`.
+
+## 6. Test runs
+
+All runs start from power-up and use the `id` of nodes (never the label).
+
+- **`truth_table`** `{inputs: [ids], outputs: [ids]}`: the rows are the `2^n` combinations of the listed
+  inputs, counting in binary with the first input as the most significant bit; with no inputs there is one row.
+  Every row is evaluated independently from power-up. Other `INPUT` nodes keep `props.value`.
+  Row result: output values and `osc`.
+- **`sequence`** `{clock: id|null, outputs: [ids], steps: [...]}`: one continuous run from power-up. A step is
+  `{set: {id: 0|1}, clock: "pulse"|"rise"|"fall"|null}`. Order: apply `set`, settle; then the clock action on the
+  `INPUT` named by `clock` (`pulse` = 1, settle, 0, settle; `rise` = 1, settle; `fall` = 0, settle); then read the
+  listed outputs. The result of a step is `{out: {id: 0|1|"X"}, osc}`, where `osc` is true when any settle of the
+  step oscillated. The initial power-up settle is not part of any step.
+- **`analysis`** `{}`: structure of the circuit (section 7).
+- **`validate`** `{}`: structural validation (section 8).
+
+## 7. Structural measures
+
+- `gates`: number of nodes that are not `INPUT`, `OUTPUT`, `CONST_*`, `PROBE`, `TUNNEL`, `NOTE`.
+  `NOT`, `BUFFER`, flip-flops, latches and (later) MSI blocks each count 1.
+- `depth`: the number of combinational gates on the longest path from an `INPUT`/`CONST`/flip-flop output to an
+  `OUTPUT`/flip-flop input. Flip-flops and `SR_LATCH` start and end paths and are not counted. If the
+  combinational gates contain a cycle (e.g. a NOR latch built from gates), `depth` is `null`.
+- `floating`: sorted list `"node:pin"` of required input pins (not `SET`/`RESET`) that have no wire,
+  including `OUTPUT:in`.
+
+## 8. Validation and limits
+
+A circuit is rejected before simulation, with the first error found (nodes in file order, then wires in file
+order): `schema` (`schema` is not `logiclab-v1`), `unknown_type`, `duplicate_id` (nodes and wires share one id
+namespace per kind), `bad_pin` (missing node, missing pin, wrong direction), `multi_driver` (two wires into
+one input pin), `limit`. Limits (also enforced by the PHP verifier): 64 KB of JSON, 500 nodes, 1000 wires,
+256 test vectors, 10 000 steps in a run. A rejected circuit scores 0 for every check and the report names the
+error code.
+
+## 9. Parity rule
+
+Output of both engines for every case in `tests/fixtures/golden/` must equal `expected`, value for value
+(`0`, `1`, `X`, `osc`, counts). A change to this document requires a change to the corpus in the same commit.
