@@ -42,6 +42,17 @@ export function sizeOf(node) {
     if (t === 'JUNCTION') {
         return {w: 40, h: Math.max(40, pinsOf(node).inputs.length * 20)};
     }
+    if (t === 'SUBCIRCUIT') {
+        const p = pinsOf(node);
+        return {w: 100, h: Math.max(60, Math.max(p.inputs.length, p.outputs.length) * 20 + 20)};
+    }
+    if (t === 'SPLITTER' || t === 'MERGER') {
+        const p = pinsOf(node);
+        return {w: 40, h: Math.max(40, Math.max(p.inputs.length, p.outputs.length) * 20)};
+    }
+    if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT') {
+        return {w: 60, h: 40};
+    }
     if (SEQUENTIAL.includes(t)) {
         const n = pinsOf(node).inputs.length;
         return {w: t === 'SR_LATCH' ? 60 : 80, h: Math.max(t === 'SR_LATCH' ? 60 : 80, n * 20)};
@@ -77,7 +88,7 @@ export function pinPositions(node) {
     };
     result.inputs = spread(pins.inputs, 0, 20);
     result.outputs = spread(pins.outputs, w, 20);
-    if (pins.outputs.length === 2) {
+    if (result.outputs.Q && result.outputs.QN) {
         result.outputs.Q.y = h / 2 - 10;
         result.outputs.QN.y = h / 2 + 10;
     }

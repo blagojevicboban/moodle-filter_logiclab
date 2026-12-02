@@ -21,7 +21,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {GATES, UNARY, NON_GATES, OPTIONAL_PINS, pinsOf} from './gates';
+import {GATES, UNARY, NON_GATES, OPTIONAL_PINS, pinsOf, pinWidth} from './gates';
+import {flatten, isHierarchical, icPins} from './flatten';
 
 export const SCHEMA = 'logiclab-v1';
 export const LIMITS = {nodes: 500, wires: 1000, vectors: 256, steps: 10000, bytes: 65536};
@@ -36,6 +37,53 @@ export function validate(circuit) {
     if (!circuit || circuit.schema !== SCHEMA || !Array.isArray(circuit.nodes) || !Array.isArray(circuit.wires)) {
         return 'schema';
     }
+    const ics = circuit.ics || {};
+    const error = checkLevel(circuit, ics);
+    if (error) {
+        return error;
+    }
+    for (const key of Object.keys(ics)) {
+        const def = ics[key];
+        if (!def || !Array.isArray(def.nodes) || !Array.isArray(def.wires)) {
+            return 'bad_ic';
+        }
+        const inner = checkLevel(def, ics);
+        if (inner) {
+            return inner;
+        }
+    }
+    if (hasRecursion(ics)) {
+        return 'recursion';
+    }
+    return isHierarchical(circuit) && flatten(circuit).tooBig ? 'limit' : null;
+}
+
+/**
+ * True when an integrated circuit definition contains itself, directly or through others.
+ *
+ * @param {object} ics definitions by key
+ * @returns {boolean}
+ */
+function hasRecursion(ics) {
+    const visit = (key, stack) => {
+        if (stack.includes(key)) {
+            return true;
+        }
+        const def = ics[key];
+        return def.nodes.some((n) => n.type === 'SUBCIRCUIT' && n.props && ics[n.props.ic] &&
+            visit(n.props.ic, stack.concat(key)));
+    };
+    return Object.keys(ics).some((key) => visit(key, []));
+}
+
+/**
+ * Error of one circuit level: nodes first, then wires.
+ *
+ * @param {object} circuit the top circuit or one definition
+ * @param {object} ics integrated circuit definitions by key
+ * @returns {string|null} error code or null
+ */
+function checkLevel(circuit, ics) {
     if (circuit.nodes.length > LIMITS.nodes || circuit.wires.length > LIMITS.wires) {
         return 'limit';
     }
@@ -48,6 +96,10 @@ export function validate(circuit) {
             return 'duplicate_id';
         }
         byId.set(node.id, node);
+        const nodeError = checkNode(node, ics);
+        if (nodeError) {
+            return nodeError;
+        }
     }
     const driven = new Set();
     const wireIds = new Set();
@@ -69,8 +121,38 @@ export function validate(circuit) {
             return 'multi_driver';
         }
         driven.add(wire.to);
+        if (pinWidth(from, fromPin) !== pinWidth(to, toPin)) {
+            return 'width';
+        }
     }
     return null;
+}
+
+/**
+ * Width and integrated circuit checks of one node.
+ *
+ * @param {object} node node
+ * @param {object} ics definitions by key
+ * @returns {string|null} error code or null
+ */
+function checkNode(node, ics) {
+    if (['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type)) {
+        const w = node.props && node.props.width;
+        return w === undefined || (Number.isInteger(w) && w >= 1 && w <= 16) ? null : 'bad_width';
+    }
+    if (node.type !== 'SUBCIRCUIT') {
+        return null;
+    }
+    const def = ics[node.props && node.props.ic];
+    if (!def || !Array.isArray(def.nodes)) {
+        return 'unknown_ic';
+    }
+    const want = icPins(def);
+    const have = (node.props && node.props.pins) || {};
+    const norm = (pins) => JSON.stringify([pins.inputs, pins.outputs,
+        Object.keys(pins.widths || {}).sort().map((k) => [k, pins.widths[k]])]);
+    const same = norm(want) === norm(have);
+    return same ? null : 'bad_ic';
 }
 
 /**
@@ -80,7 +162,8 @@ export function validate(circuit) {
  * @returns {{valid: boolean, gates: number, depth: (number|null), floating: string[]}}
  */
 export function analyse(circuit) {
-    const gates = circuit.nodes.filter((n) => !NON_GATES.includes(n.type)).length;
+    const flat = flatten(circuit).circuit;
+    const gates = flat.nodes.filter((n) => !NON_GATES.includes(n.type)).length;
     const wired = new Set(circuit.wires.map((w) => w.to));
     const floating = [];
     for (const node of circuit.nodes) {
@@ -93,16 +176,16 @@ export function analyse(circuit) {
     }
     floating.sort();
     const combTypes = [...GATES, ...UNARY, 'TRISTATE', 'JUNCTION'];
-    const comb = new Set(circuit.nodes.filter((n) => combTypes.includes(n.type)).map((n) => n.id));
+    const comb = new Set(flat.nodes.filter((n) => combTypes.includes(n.type)).map((n) => n.id));
     const preds = new Map();
-    for (const w of circuit.wires) {
+    for (const w of flat.wires) {
         const from = w.from.split(':')[0];
         const to = w.to.split(':')[0];
         if (comb.has(to) && comb.has(from)) {
             preds.set(to, (preds.get(to) || []).concat(from));
         }
     }
-    const byType = new Map(circuit.nodes.map((n) => [n.id, n.type]));
+    const byType = new Map(flat.nodes.map((n) => [n.id, n.type]));
     const memo = new Map();
     let cyclic = false;
     const longest = (id, stack) => {

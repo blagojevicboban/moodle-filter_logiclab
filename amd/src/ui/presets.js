@@ -24,6 +24,8 @@
 
 import {autoLayout} from './layout';
 import {minimize} from '../engine/analyzer';
+import {toDefinition} from './icdef';
+import {icPins} from '../engine/flatten';
 
 const inp = (id, label, value = 0) => ({id, type: 'INPUT', label, props: {value}});
 const clk = (id, label) => ({id, type: 'CLOCK', label, props: {value: 0}});
@@ -321,8 +323,46 @@ const BUILDERS = {
         [inp('a', 'A', 1), inp('ea', 'EA', 1), inp('b', 'B', 0), inp('eb', 'EB', 0), {id: 't1', type: 'TRISTATE'},
             {id: 't2', type: 'TRISTATE'}, {id: 'bus', type: 'JUNCTION', props: {inputs: 2}}, out('y', 'BUS')],
         ['a:out>t1:in', 'ea:out>t1:en', 'b:out>t2:in', 'eb:out>t2:en', 't1:out>bus:in0', 't2:out>bus:in1', 'bus:out>y:in']),
+    'p29_ic_full_adder': () => {
+        const half = toDefinition(BUILDERS.p07_half_adder());
+        return withIcs(build('p29_ic_full_adder',
+            [inp('a', 'A'), inp('b', 'B'), inp('cin', 'Cin'), instance('ha1', 'halfAdder', half), instance('ha2', 'halfAdder', half),
+                gate('or1', 'OR'), out('s', 'S'), out('cout', 'Cout')],
+            ['a:out>ha1:a', 'b:out>ha1:b', 'ha1:s>ha2:a', 'cin:out>ha2:b', 'ha1:cout>or1:in0', 'ha2:cout>or1:in1', 'ha2:s>s:in',
+                'or1:out>cout:in']), {halfAdder: half});
+    },
+    'p30_bus_inverter': () => build('p30_bus_inverter',
+        [busIn('bi', 'D', 4, 5), bus('sp', 'SPLITTER', 4), gate('n0', 'NOT'), gate('n1', 'NOT'), gate('n2', 'NOT'), gate('n3', 'NOT'),
+            bus('mg', 'MERGER', 4), busOut('bo', 'Q', 4)],
+        ['bi:out>sp:in', 'sp:b0>n0:in0', 'sp:b1>n1:in0', 'sp:b2>n2:in0', 'sp:b3>n3:in0', 'n0:out>mg:b0', 'n1:out>mg:b1',
+            'n2:out>mg:b2', 'n3:out>mg:b3', 'mg:out>bo:in']),
 };
 /* eslint-enable max-len */
+
+/**
+ * Add integrated circuit definitions to a preset.
+ *
+ * @param {object} circuit preset circuit
+ * @param {Object<string, object>} ics definitions by key
+ * @returns {object} the same circuit
+ */
+function withIcs(circuit, ics) {
+    circuit.ics = ics;
+    return circuit;
+}
+
+/**
+ * A SUBCIRCUIT node for a definition.
+ *
+ * @param {string} id node id
+ * @param {string} key key of the definition
+ * @param {object} def definition
+ * @returns {object}
+ */
+const instance = (id, key, def) => ({id, type: 'SUBCIRCUIT', props: {ic: key, pins: icPins(def)}});
+const busIn = (id, label, width, value) => ({id, type: 'BUS_INPUT', label, props: {width, value}});
+const busOut = (id, label, width) => ({id, type: 'BUS_OUTPUT', label, props: {width}});
+const bus = (id, type, width) => ({id, type, props: {width}});
 
 /** Presets in menu order, with the teaching unit they belong to (a language string group_<group>). */
 export const PRESETS = [
@@ -354,6 +394,8 @@ export const PRESETS = [
     {id: 'p26_fix_full_adder', group: 'debug'},
     {id: 'p27_fix_counter', group: 'debug'},
     {id: 'p28_tristate_bus', group: 'msi'},
+    {id: 'p29_ic_full_adder', group: 'msi'},
+    {id: 'p30_bus_inverter', group: 'msi'},
 ];
 
 /**

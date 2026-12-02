@@ -43,6 +43,11 @@
             "hasLabel": true,
             "hasValue": true,
             "valueOptions": [{"value": 0, "label": "0", "selected": true}, {"value": 1, "label": "1", "selected": false}],
+            "hasWidth": false,
+            "widthOptions": [],
+            "hasBusValue": false,
+            "busValue": 0,
+            "busMax": 15,
             "hasCount": false,
             "countOptions": [],
             "hasInit": false,
@@ -103,6 +108,20 @@
     </select>
 </label>
 {{/hasCount}}
+{{#hasWidth}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_width, filter_logiclab {{/str}}</span>
+    <select class="custom-select custom-select-sm" data-action="prop-width" {{^canEdit}}disabled{{/canEdit}}>
+        {{#widthOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/widthOptions}}
+    </select>
+</label>
+{{/hasWidth}}
+{{#hasBusValue}}
+<label class="logiclab-field">
+    <span>{{#str}} prop_busvalue, filter_logiclab {{/str}}</span>
+    <input type="number" min="0" max="{{busMax}}" class="form-control form-control-sm" data-action="prop-busvalue" value="{{busValue}}" {{^canEdit}}disabled{{/canEdit}}>
+</label>
+{{/hasBusValue}}
 {{#hasInit}}
 <label class="logiclab-field">
     <span>{{#str}} prop_init, filter_logiclab {{/str}}</span>

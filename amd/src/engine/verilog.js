@@ -23,6 +23,7 @@
  */
 
 import {GATES, SEQUENTIAL, OPTIONAL_PINS, pinsOf} from './gates';
+import {flatten} from './flatten';
 
 const OPERATOR = {AND: '&', NAND: '&', OR: '|', NOR: '|', XOR: '^', XNOR: '^'};
 const RESERVED = new Set(['module', 'endmodule', 'input', 'output', 'wire', 'reg', 'assign', 'always', 'begin', 'end', 'if',
@@ -51,10 +52,11 @@ function identifier(text, used) {
 /**
  * Verilog source of a valid circuit.
  *
- * @param {object} circuit logiclab-v1 circuit
+ * @param {object} drawn logiclab-v1 circuit, possibly with buses and integrated circuits
  * @returns {string} Verilog text
  */
-export function toVerilog(circuit) {
+export function toVerilog(drawn) {
+    const circuit = flatten(drawn).circuit;
     const used = new Set();
     const module = identifier((circuit.meta && circuit.meta.title) || 'logiclab_circuit', used);
     const net = new Map(); // Output pin key "id:pin" -> net name.

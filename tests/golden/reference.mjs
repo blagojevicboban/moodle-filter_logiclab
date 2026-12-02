@@ -32,8 +32,29 @@ const SEQ_PINS = {
     SR_LATCH: ['S', 'R'],
 };
 const OPTIONAL = ['SET', 'RESET'];
-const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION'];
-const LIMITS = {nodes: 500, wires: 1000, vectors: 256};
+const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION',
+    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+const LIMITS = {nodes: 500, wires: 1000, vectors: 256, flat: 2000};
+const HIER = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+const PORT_TYPES = ['INPUT', 'CLOCK', 'OUTPUT', 'BUS_INPUT', 'BUS_OUTPUT'];
+
+const busW = (node) => (node.props && node.props.width !== undefined ? node.props.width : 4);
+
+/**
+ * @param {object} node
+ * @param {string} pin
+ * @returns {number} bits carried by the pin
+ */
+const widthOf = (node, pin) => {
+    const t = node.type;
+    if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT' || (t === 'SPLITTER' && pin === 'in') || (t === 'MERGER' && pin === 'out')) {
+        return busW(node);
+    }
+    if (t === 'SUBCIRCUIT') {
+        return ((node.props && node.props.pins && node.props.pins.widths) || {})[pin] || 1;
+    }
+    return 1;
+};
 
 const not = (v) => (v === 'X' ? 'X' : 1 - v);
 
@@ -62,6 +83,20 @@ const pinsOf = (node) => {
     if (t === 'TRISTATE') {
         return {inputs: ['in', 'en'], outputs: ['out']};
     }
+    if (t === 'BUS_INPUT') {
+        return {inputs: [], outputs: ['out']};
+    }
+    if (t === 'BUS_OUTPUT') {
+        return {inputs: ['in'], outputs: []};
+    }
+    if (t === 'SPLITTER' || t === 'MERGER') {
+        const bits = Array.from({length: busW(node)}, (_, i) => 'b' + i);
+        return t === 'SPLITTER' ? {inputs: ['in'], outputs: bits} : {inputs: bits, outputs: ['out']};
+    }
+    if (t === 'SUBCIRCUIT') {
+        const pins = (node.props && node.props.pins) || {};
+        return {inputs: pins.inputs || [], outputs: pins.outputs || []};
+    }
     if (t === 'JUNCTION') {
         const n = (node.props && node.props.inputs) || 2;
         return {inputs: Array.from({length: n}, (_, i) => 'in' + i), outputs: ['out']};
@@ -76,10 +111,7 @@ const pinsOf = (node) => {
  * @param {object} circuit
  * @returns {string|null} first error code or null
  */
-export const validate = (circuit) => {
-    if (circuit.schema !== 'logiclab-v1') {
-        return 'schema';
-    }
+const checkLevel = (circuit, ics) => {
     if (circuit.nodes.length > LIMITS.nodes || circuit.wires.length > LIMITS.wires) {
         return 'limit';
     }
@@ -92,6 +124,22 @@ export const validate = (circuit) => {
             return 'duplicate_id';
         }
         byId.set(node.id, node);
+        if (['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type) && node.props && node.props.width !== undefined
+            && !(Number.isInteger(node.props.width) && node.props.width >= 1 && node.props.width <= 16)) {
+            return 'bad_width';
+        }
+        if (node.type === 'SUBCIRCUIT') {
+            const def = ics[node.props && node.props.ic];
+            if (!def || !Array.isArray(def.nodes)) {
+                return 'unknown_ic';
+            }
+            const want = portsOf(def);
+            const have = (node.props && node.props.pins) || {};
+            const norm = (x) => JSON.stringify([x.inputs, x.outputs, Object.entries(x.widths || {}).sort()]);
+            if (norm(want) !== norm(have)) {
+                return 'bad_ic';
+            }
+        }
     }
     const driven = new Set();
     const wireIds = new Set();
@@ -113,8 +161,164 @@ export const validate = (circuit) => {
             return 'multi_driver';
         }
         driven.add(wire.to);
+        if (widthOf(from, fromPin) !== widthOf(to, toPin)) {
+            return 'width';
+        }
     }
     return null;
+};
+
+/**
+ * @param {object} def circuit used as an integrated circuit
+ * @returns {{inputs: string[], outputs: string[], widths: object}}
+ */
+const portsOf = (def) => {
+    const result = {inputs: [], outputs: [], widths: {}};
+    for (const node of def.nodes) {
+        const isIn = ['INPUT', 'CLOCK', 'BUS_INPUT'].includes(node.type);
+        const isOut = ['OUTPUT', 'BUS_OUTPUT'].includes(node.type);
+        if (isIn || isOut) {
+            (isIn ? result.inputs : result.outputs).push(node.id);
+            result.widths[node.id] = node.type.startsWith('BUS') ? busW(node) : 1;
+        }
+    }
+    return result;
+};
+
+const recursive = (ics) => Object.keys(ics).some((start) => {
+    const seen = new Set();
+    const queue = [start];
+    while (queue.length) {
+        const key = queue.pop();
+        for (const n of ics[key].nodes.filter((x) => x.type === 'SUBCIRCUIT' && x.props && ics[x.props.ic])) {
+            if (n.props.ic === start) {
+                return true;
+            }
+            if (!seen.has(n.props.ic)) {
+                seen.add(n.props.ic);
+                queue.push(n.props.ic);
+            }
+        }
+    }
+    return false;
+});
+
+export const validate = (circuit) => {
+    if (circuit.schema !== 'logiclab-v1') {
+        return 'schema';
+    }
+    const ics = circuit.ics || {};
+    const top = checkLevel(circuit, ics);
+    if (top) {
+        return top;
+    }
+    for (const def of Object.values(ics)) {
+        const inner = checkLevel(def, ics);
+        if (inner) {
+            return inner;
+        }
+    }
+    if (recursive(ics)) {
+        return 'recursion';
+    }
+    return flattenRef(circuit).nodes.length > LIMITS.flat ? 'limit' : null;
+};
+
+/**
+ * Flat circuit by inlining: every bus or integrated circuit node becomes ALIAS nodes (one per bit and port), then the
+ * aliases are removed by following the wires. An ALIAS reached through a loop of aliases only drives nothing.
+ *
+ * @param {object} circuit
+ * @returns {object} circuit without hierarchy
+ */
+export const flattenRef = (circuit) => {
+    if (!circuit.nodes.some((n) => HIER.includes(n.type))) {
+        return circuit;
+    }
+    const ics = circuit.ics || {};
+    const nodes = [];
+    const wires = [];
+    const level = (def, prefix, top, depth) => {
+        const kids = new Map();
+        const alias = (id, bit) => prefix + id + '~' + bit;
+        const keyOf = (node, pin, bit, side) => {
+            const t = node.type;
+            const id = node.id;
+            if (t === 'SUBCIRCUIT') {
+                return kids.get(id).port(pin, bit, side);
+            }
+            if (t === 'SPLITTER') {
+                return alias(id, pin === 'in' ? bit : Number(pin.slice(1))) + ':' + side;
+            }
+            if (t === 'MERGER') {
+                return alias(id, pin === 'out' ? bit : Number(pin.slice(1))) + ':' + side;
+            }
+            if (!top && PORT_TYPES.includes(t)) {
+                return alias(id, bit) + ':' + side;
+            }
+            if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT') {
+                return id + '[' + bit + ']:' + (t === 'BUS_INPUT' ? 'out' : 'in');
+            }
+            return prefix + id + ':' + pin;
+        };
+        for (const node of def.nodes) {
+            const t = node.type;
+            const w = HIER.includes(t) && t !== 'SUBCIRCUIT' ? busW(node) : 1;
+            if (t === 'SUBCIRCUIT') {
+                const childDef = ics[node.props.ic];
+                kids.set(node.id, depth < 8 ? level(childDef, prefix + node.id + '/', false, depth + 1) : {port: () => 'none:in'});
+            } else if (t === 'SPLITTER' || t === 'MERGER' || (!top && PORT_TYPES.includes(t))) {
+                const bits = t === 'SPLITTER' || t === 'MERGER' || t === 'BUS_INPUT' || t === 'BUS_OUTPUT' ? w : 1;
+                for (let i = 0; i < bits; i++) {
+                    nodes.push({id: alias(node.id, i), type: 'ALIAS'});
+                }
+            } else if (t === 'BUS_INPUT') {
+                for (let i = 0; i < w; i++) {
+                    nodes.push({id: node.id + '[' + i + ']', type: 'INPUT',
+                        props: {value: Math.floor(((node.props && node.props.value) || 0) / (2 ** i)) % 2}});
+                }
+            } else if (t === 'BUS_OUTPUT') {
+                for (let i = 0; i < w; i++) {
+                    nodes.push({id: node.id + '[' + i + ']', type: 'OUTPUT'});
+                }
+            } else {
+                nodes.push({...node, id: prefix + node.id});
+            }
+        }
+        const byId = new Map(def.nodes.map((n) => [n.id, n]));
+        for (const wire of def.wires) {
+            const [fromId, fromPin] = wire.from.split(':');
+            const [toId, toPin] = wire.to.split(':');
+            const from = byId.get(fromId);
+            const to = byId.get(toId);
+            for (let bit = 0; bit < widthOf(from, fromPin); bit++) {
+                wires.push({from: keyOf(from, fromPin, bit, 'out'), to: keyOf(to, toPin, bit, 'in')});
+            }
+        }
+        const icPorts = portsOf(def);
+        return {
+            port: (pin, bit, side) => alias(pin, bit) + ':' + side,
+            ports: icPorts,
+        };
+    };
+    level(circuit, '', true, 0);
+    const driver = new Map(wires.map((w) => [w.to, w.from]));
+    const isAlias = new Set(nodes.filter((n) => n.type === 'ALIAS').map((n) => n.id));
+    const real = nodes.filter((n) => n.type !== 'ALIAS');
+    const flatWires = [];
+    for (const w of wires) {
+        if (isAlias.has(w.to.split(':')[0])) {
+            continue;
+        }
+        let src = w.from;
+        for (let guard = 0; src && isAlias.has(src.split(':')[0]) && guard < 100000; guard++) {
+            src = driver.get(src.split(':')[0] + ':in');
+        }
+        if (src && !isAlias.has(src.split(':')[0])) {
+            flatWires.push({id: 'f' + (flatWires.length + 1), from: src, to: w.to});
+        }
+    }
+    return {schema: circuit.schema, nodes: real, wires: flatWires};
 };
 
 /**
@@ -368,13 +572,14 @@ const runSequence = (sim, run) => {
     return {steps};
 };
 
-const analyse = (circuit) => {
+const analyse = (drawn) => {
+    const circuit = flattenRef(drawn);
     const gates = circuit.nodes.filter((n) => !NON_GATES.includes(n.type)).length;
     const floating = [];
-    for (const node of circuit.nodes) {
+    for (const node of drawn.nodes) {
         const pins = pinsOf(node);
         for (const pin of pins ? pins.inputs : []) {
-            if (!OPTIONAL.includes(pin) && !circuit.wires.some((w) => w.to === node.id + ':' + pin)) {
+            if (!OPTIONAL.includes(pin) && !drawn.wires.some((w) => w.to === node.id + ':' + pin)) {
                 floating.push(node.id + ':' + pin);
             }
         }
@@ -485,6 +690,6 @@ export const runCase = (testCase) => {
     if (testCase.run.type === 'analysis') {
         return analyse(testCase.circuit);
     }
-    const sim = build(testCase.circuit);
+    const sim = build(flattenRef(testCase.circuit));
     return testCase.run.type === 'truth_table' ? runTruthTable(sim, testCase.run) : runSequence(sim, testCase.run);
 };

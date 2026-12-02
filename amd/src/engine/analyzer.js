@@ -25,6 +25,7 @@
 import {SEQUENTIAL} from './gates';
 import {validate, analyse} from './circuit';
 import {runCase} from './runner';
+import {flatten} from './flatten';
 
 export const MAX_TABLE_INPUTS = 6;
 export const MAX_KARNAUGH_INPUTS = 4;
@@ -49,7 +50,7 @@ function labelOf(node) {
  *     rows: {bits: number[], outs: (number|string)[]}[]}|null}
  */
 export function buildTable(circuit) {
-    if (validate(circuit) !== null || circuit.nodes.some((n) => SEQUENTIAL.includes(n.type))) {
+    if (validate(circuit) !== null || flatten(circuit).circuit.nodes.some((n) => SEQUENTIAL.includes(n.type))) {
         return null;
     }
     if (analyse(circuit).depth === null) {

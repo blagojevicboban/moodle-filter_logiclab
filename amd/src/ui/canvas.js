@@ -29,7 +29,7 @@ import {t} from './strings';
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 3;
-const SWITCHES = ['INPUT', 'CLOCK'];
+const SWITCHES = ['INPUT', 'CLOCK', 'BUS_INPUT'];
 
 /**
  * Create an SVG element.
@@ -55,7 +55,7 @@ function svgEl(name, attrs = {}, parent = null) {
  * @returns {string}
  */
 function valueClass(v) {
-    return 'v' + v;
+    return typeof v === 'number' && v > 1 ? 'vB' : 'v' + v;
 }
 
 export class Canvas {
@@ -249,7 +249,7 @@ export class Canvas {
      */
     nodeValue(node, pins, valueOf, inputValue) {
         let shown = '';
-        if (node.type === 'OUTPUT') {
+        if (node.type === 'OUTPUT' || node.type === 'BUS_OUTPUT') {
             shown = inputValue.get(node.id + ':in');
         } else if (pins.outputs.out) {
             shown = valueOf(node.id + ':out');
@@ -284,6 +284,8 @@ export class Canvas {
             this.text(g, w / 2, h / 2 + 5, value, 'logiclab-value');
         } else if (node.type === 'SEVEN_SEG') {
             this.drawDisplay(g, node, inputValue);
+        } else if (['SUBCIRCUIT', 'SPLITTER', 'MERGER'].includes(node.type)) {
+            this.drawBlock(g, node);
         } else if (node.type === 'NOTE') {
             svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body note'}, g);
             this.text(g, 6, 24, node.label || '', 'logiclab-note-text', 'start');
@@ -294,6 +296,24 @@ export class Canvas {
             svgEl('rect', {'width': w, 'height': h, 'rx': 6, 'class': 'logiclab-body switch ' + valueClass(value)}, g);
             const constant = node.type.startsWith('CONST');
             this.text(g, w / 2, h / 2 + 5, constant ? node.type.slice(-1) : String(value), 'logiclab-value');
+        }
+    }
+
+    /**
+     * Integrated circuit, splitter or merger: a box with a title.
+     *
+     * @param {Element} g node group
+     * @param {object} node circuit node
+     */
+    drawBlock(g, node) {
+        const {w, h} = sizeOf(node);
+        if (node.type === 'SUBCIRCUIT') {
+            svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body ic'}, g);
+            const def = (this.circuit.ics || {})[node.props.ic];
+            this.text(g, w / 2, 14, node.label || (def && def.meta && def.meta.title) || node.props.ic, 'logiclab-type');
+        } else {
+            svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body'}, g);
+            this.text(g, w / 2, h / 2 + 5, '/' + String((node.props && node.props.width) || 4), 'logiclab-type');
         }
     }
 
@@ -328,7 +348,8 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue input pin values
      */
     drawPins(g, node, pins, valueOf, inputValue) {
-        const named = SEQUENTIAL.includes(node.type) || node.type === 'SEVEN_SEG' || node.type === 'TRISTATE';
+        const named = SEQUENTIAL.includes(node.type) ||
+            ['SEVEN_SEG', 'TRISTATE', 'SUBCIRCUIT', 'SPLITTER', 'MERGER'].includes(node.type);
         Object.keys(pins.inputs).forEach((name) => {
             const p = pins.inputs[name];
             const key = node.id + ':' + name;

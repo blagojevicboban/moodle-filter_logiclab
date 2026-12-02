@@ -30,7 +30,8 @@ export const GATES = ['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'];
 export const UNARY = ['NOT', 'BUFFER'];
 export const SEQUENTIAL = ['D_FF', 'T_FF', 'JK_FF', 'SR_LATCH'];
 /** Node types that are not counted as gates. */
-export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION'];
+export const NON_GATES = ['INPUT', 'CLOCK', 'OUTPUT', 'SEVEN_SEG', 'CONST_0', 'CONST_1', 'PROBE', 'TUNNEL', 'NOTE', 'JUNCTION',
+    'BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
 /** Optional input pins read 0 when unconnected. */
 export const OPTIONAL_PINS = ['SET', 'RESET'];
 
@@ -40,6 +41,60 @@ const SEQ_PINS = {
     JK_FF: ['J', 'K', 'CLK', 'SET', 'RESET'],
     SR_LATCH: ['S', 'R'],
 };
+
+/**
+ * Number of bits of a bus node (BUS_INPUT, BUS_OUTPUT, SPLITTER, MERGER), 4 when not set.
+ *
+ * @param {object} node circuit node
+ * @returns {number}
+ */
+export function busWidth(node) {
+    const w = node.props && node.props.width;
+    return w === undefined ? 4 : w;
+}
+
+/**
+ * Number of bits carried by a pin: 1 except on the bus side of bus nodes and on integrated circuit pins.
+ *
+ * @param {object} node circuit node
+ * @param {string} pin pin name
+ * @returns {number}
+ */
+export function pinWidth(node, pin) {
+    const t = node.type;
+    if (t === 'BUS_INPUT' || t === 'BUS_OUTPUT' || (t === 'SPLITTER' && pin === 'in') || (t === 'MERGER' && pin === 'out')) {
+        return busWidth(node);
+    }
+    if (t === 'SUBCIRCUIT') {
+        const widths = (node.props && node.props.pins && node.props.pins.widths) || {};
+        return widths[pin] || 1;
+    }
+    return 1;
+}
+
+const HIERARCHY = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'SUBCIRCUIT'];
+
+/**
+ * Pins of buses, splitters, mergers and integrated circuits.
+ *
+ * @param {object} node circuit node
+ * @returns {{inputs: string[], outputs: string[]}}
+ */
+function hierarchyPins(node) {
+    const t = node.type;
+    if (t === 'BUS_INPUT') {
+        return {inputs: [], outputs: ['out']};
+    }
+    if (t === 'BUS_OUTPUT') {
+        return {inputs: ['in'], outputs: []};
+    }
+    if (t === 'SUBCIRCUIT') {
+        const pins = (node.props && node.props.pins) || {};
+        return {inputs: pins.inputs || [], outputs: pins.outputs || []};
+    }
+    const bits = Array.from({length: busWidth(node)}, (_, i) => 'b' + i);
+    return t === 'SPLITTER' ? {inputs: ['in'], outputs: bits} : {inputs: bits, outputs: ['out']};
+}
 
 /**
  * Pins of a node.
@@ -67,6 +122,9 @@ export function pinsOf(node) {
     }
     if (t === 'TRISTATE') {
         return {inputs: ['in', 'en'], outputs: ['out']};
+    }
+    if (HIERARCHY.includes(t)) {
+        return hierarchyPins(node);
     }
     if (t === 'JUNCTION') {
         const n = (node.props && node.props.inputs) || 2;

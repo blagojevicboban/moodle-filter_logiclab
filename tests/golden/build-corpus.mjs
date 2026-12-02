@@ -305,6 +305,102 @@ const jun3 = circuit('Three-way junction', [IN('a'), IN('b'), IN('c'), {id: 'j',
 table('junction-three-drivers', 'Without any Z driver, equal values pass and different values give X', jun3, ['a', 'b', 'c'], ['y'],
     ['000:0', '001:X', '010:X', '011:X', '100:X', '101:X', '110:X', '111:1']);
 invalid('invalid-junction-pin', 'A junction with two inputs has no in2', circuit('x', [IN('a'), {id: 'j', type: 'JUNCTION'}], ['a:out>j:in2']), 'bad_pin');
+const CK = (id) => ({id, type: 'CLOCK', label: id.toUpperCase(), props: {value: 0}});
+
+// Integrated circuits (SUBCIRCUIT) and buses. Bits of a bus node "bi" are addressed as bi[0], bi[1], ... (bit 0 is the least significant).
+const SUB = (id, ic, pins) => ({id, type: 'SUBCIRCUIT', props: {ic, pins}});
+const PINS_HA = {inputs: ['a', 'b'], outputs: ['s', 'co'], widths: {a: 1, b: 1, s: 1, co: 1}};
+const PINS_FA = {inputs: ['a', 'b', 'cin'], outputs: ['s', 'cout'], widths: {a: 1, b: 1, cin: 1, s: 1, cout: 1}};
+const defHA = circuit('Half adder', [IN('a'), IN('b'), G('x', 'XOR'), G('c', 'AND'), OUTN('s'), OUTN('co')],
+    ['a:out>x:in0', 'b:out>x:in1', 'a:out>c:in0', 'b:out>c:in1', 'x:out>s:in', 'c:out>co:in']);
+const defFA = circuit('Full adder', [IN('a'), IN('b'), IN('cin'), SUB('h1', 'HA', PINS_HA), SUB('h2', 'HA', PINS_HA), G('o', 'OR'),
+    OUTN('s'), OUTN('cout')],
+['a:out>h1:a', 'b:out>h1:b', 'h1:s>h2:a', 'cin:out>h2:b', 'h1:co>o:in0', 'h2:co>o:in1', 'h2:s>s:in', 'o:out>cout:in']);
+const withIcs = (c, ics) => ({...c, ics});
+const SC = ['s', 'c'];
+
+const useHA = withIcs(circuit('Half adder IC', [IN('a'), IN('b'), SUB('h1', 'HA', PINS_HA), OUTN('s'), OUTN('c')],
+    ['a:out>h1:a', 'b:out>h1:b', 'h1:s>s:in', 'h1:co>c:in']), {HA: defHA});
+table('ic-half-adder', 'An integrated circuit behaves exactly like its parts', useHA, ['a', 'b'], SC, ['00:00', '01:10', '10:10', '11:01']);
+analysis('ic-half-adder-analysis', 'Gates and depth are counted inside the IC, floating pins on the drawn circuit', useHA, 2, 1, []);
+
+const useFA = withIcs(circuit('Full adder IC', [IN('a'), IN('b'), IN('cin'), SUB('f1', 'FA', PINS_FA), OUTN('s'), OUTN('c')],
+    ['a:out>f1:a', 'b:out>f1:b', 'cin:out>f1:cin', 'f1:s>s:in', 'f1:cout>c:in']), {HA: defHA, FA: defFA});
+table('ic-nested-full-adder', 'An IC made of ICs (two half adders and an OR)', useFA, ['a', 'b', 'cin'], SC,
+    ['000:00', '001:10', '010:10', '011:01', '100:10', '101:01', '110:01', '111:11']);
+analysis('ic-nested-analysis', 'Five gates, longest path XOR, AND, OR', useFA, 5, 3, []);
+
+const floatHA = withIcs(circuit('Open IC pin', [IN('a'), SUB('h1', 'HA', PINS_HA), OUTN('s'), OUTN('c')],
+    ['a:out>h1:a', 'h1:s>s:in', 'h1:co>c:in']), {HA: defHA});
+table('ic-unwired-input', 'An unwired IC input reads X inside', floatHA, ['a'], SC, ['0:X0', '1:XX']);
+analysis('ic-unwired-analysis', 'The unwired IC pin is reported by its drawn name', floatHA, 2, 1, ['h1:b']);
+
+const defWire = circuit('Wire', [IN('x'), OUTN('y')], ['x:out>y:in']);
+const wireIc = withIcs(circuit('Pass-through IC', [IN('a'), SUB('w1', 'WIRE', {inputs: ['x'], outputs: ['y'], widths: {x: 1, y: 1}}),
+    SUB('w2', 'WIRE', {inputs: ['x'], outputs: ['y'], widths: {x: 1, y: 1}}), OUTN('q')],
+['a:out>w1:x', 'w1:y>w2:x', 'w2:y>q:in']), {WIRE: defWire});
+table('ic-pass-through', 'An IC that only connects input to output adds no gate and no delay', wireIc, ['a'], ['q'], ['0:0', '1:1']);
+analysis('ic-pass-through-analysis', 'Two pass-through ICs: no gates, depth 0', wireIc, 0, 0, []);
+
+const defNor = circuit('NOR', [IN('a'), IN('b'), G('g', 'NOR'), OUTN('y')], ['a:out>g:in0', 'b:out>g:in1', 'g:out>y:in']);
+const PINS_NOR = {inputs: ['a', 'b'], outputs: ['y'], widths: {a: 1, b: 1, y: 1}};
+const norIc = withIcs(circuit('NOR latch from ICs', [IN('s'), IN('r'), SUB('n1', 'NOR2', PINS_NOR), SUB('n2', 'NOR2', PINS_NOR),
+    OUTN('q'), OUTN('qn')],
+['r:out>n1:a', 'n2:y>n1:b', 's:out>n2:a', 'n1:y>n2:b', 'n1:y>q:in', 'n2:y>qn:in']), {NOR2: defNor});
+seq('ic-latch-feedback', 'Feedback through two IC instances behaves like the flat NOR latch', norIc, null, QQ, [
+    st({s: 0, r: 0}, null, QQ, 'XX'),
+    st({s: 1}, null, QQ, '10'),
+    st({s: 0}, null, QQ, '10'),
+    st({r: 1}, null, QQ, '01'),
+    st({r: 0}, null, QQ, '01'),
+]);
+
+const defCnt = circuit('Toggle', [CK('clk'), {id: 'f', type: 'D_FF', props: {init: 0}}, OUTN('q')],
+    ['clk:out>f:CLK', 'f:QN>f:D', 'f:Q>q:in']);
+const cntIc = withIcs(circuit('Clocked IC', [CK('clk'), SUB('u1', 'TOG', {inputs: ['clk'], outputs: ['q'], widths: {clk: 1, q: 1}}),
+    OUTN('y')], ['clk:out>u1:clk', 'u1:q>y:in']), {TOG: defCnt});
+seq('ic-clock-inside', 'A flip-flop inside an IC is clocked from outside', cntIc, 'clk', ['y'], [
+    st({}, 'pulse', ['y'], '1'),
+    st({}, 'pulse', ['y'], '0'),
+    st({}, 'pulse', ['y'], '1'),
+]);
+
+const BUS2 = {inputs: ['x'], outputs: ['y'], widths: {x: 2, y: 2}};
+const BI = (id, width, value = 0) => ({id, type: 'BUS_INPUT', label: id.toUpperCase(), props: {width, value}});
+const BO = (id, width) => ({id, type: 'BUS_OUTPUT', label: id.toUpperCase(), props: {width}});
+const BS = (id, type, width) => ({id, type, props: {width}});
+const passBus = circuit('Bus pass', [BI('bi', 2), BO('bo', 2)], ['bi:out>bo:in']);
+table('bus-pass', 'A bus wire carries every bit; bits are named bi[0] and bo[0]', passBus, ['bi[0]', 'bi[1]'], ['bo[0]', 'bo[1]'],
+    ['00:00', '01:01', '10:10', '11:11']);
+analysis('bus-pass-analysis', 'Bus ports are not gates', passBus, 0, 0, []);
+const swapBus = circuit('Bus swap', [BI('bi', 2), BS('sp', 'SPLITTER', 2), BS('mg', 'MERGER', 2), BO('bo', 2)],
+    ['bi:out>sp:in', 'sp:b1>mg:b0', 'sp:b0>mg:b1', 'mg:out>bo:in']);
+table('bus-swap', 'Splitter and merger regroup bits: b0 and b1 trade places', swapBus, ['bi[0]', 'bi[1]'], ['bo[0]', 'bo[1]'],
+    ['00:00', '01:10', '10:01', '11:11']);
+const openMerge = circuit('Merger with open bit', [IN('a'), BS('mg', 'MERGER', 2), BO('bo', 2)], ['a:out>mg:b1', 'mg:out>bo:in']);
+table('bus-open-bit', 'A merger bit that nothing drives reads X', openMerge, ['a'], ['bo[0]', 'bo[1]'], ['0:X0', '1:X1']);
+analysis('bus-open-analysis', 'The open merger pin is floating', openMerge, 0, 0, ['mg:b0']);
+const constBus = circuit('Bus constant', [BI('bi', 4, 5), BO('bo', 4)], ['bi:out>bo:in']);
+table('bus-initial-value', 'A bus input starts at its value (5 is 0101, bit 0 first)', constBus, [], ['bo[0]', 'bo[1]', 'bo[2]', 'bo[3]'],
+    [':1010']);
+const defInv2 = circuit('Bus inverter', [BI('x', 2), BS('s', 'SPLITTER', 2), G('n0', 'NOT'), G('n1', 'NOT'), BS('m', 'MERGER', 2), BO('y', 2)],
+    ['x:out>s:in', 's:b0>n0:in0', 's:b1>n1:in0', 'n0:out>m:b0', 'n1:out>m:b1', 'm:out>y:in']);
+const busIc = withIcs(circuit('Bus through an IC', [BI('bi', 2), SUB('u1', 'INV2', BUS2), BO('bo', 2)],
+    ['bi:out>u1:x', 'u1:y>bo:in']), {INV2: defInv2});
+table('bus-through-ic', 'A two-bit bus enters and leaves an IC', busIc, ['bi[0]', 'bi[1]'], ['bo[0]', 'bo[1]'],
+    ['00:11', '01:10', '10:01', '11:00']);
+analysis('bus-through-ic-analysis', 'The two inverters inside the IC are the only gates', busIc, 2, 1, []);
+
+const recDef = withIcs(circuit('Loop', [SUB('u', 'LOOP', {inputs: ['x'], outputs: [], widths: {x: 1}}), IN('a')], ['a:out>u:x']),
+    {LOOP: circuit('Loop body', [IN('x'), SUB('u', 'LOOP', {inputs: ['x'], outputs: [], widths: {x: 1}})], ['x:out>u:x'])});
+invalid('invalid-ic-recursion', 'An IC that contains itself', recDef, 'recursion');
+invalid('invalid-ic-unknown', 'An instance without a definition', circuit('x', [SUB('u', 'NOPE', {inputs: [], outputs: [], widths: {}})], []), 'unknown_ic');
+invalid('invalid-ic-pins', 'Pins that differ from the definition', withIcs(circuit('x', [SUB('u', 'HA', {inputs: ['a'], outputs: ['s'],
+    widths: {a: 1, s: 1}})], []), {HA: defHA}), 'bad_ic');
+invalid('invalid-width-bus-to-bit', 'A bus wired to a single-bit pin', circuit('x', [BI('bi', 2), OUTN('y')], ['bi:out>y:in']), 'width');
+invalid('invalid-width-mismatch', 'Buses of different widths', circuit('x', [BI('bi', 2), BO('bo', 4)], ['bi:out>bo:in']), 'width');
+invalid('invalid-bus-width-zero', 'A splitter of width 0', circuit('x', [BS('sp', 'SPLITTER', 0)], []), 'bad_width');
+invalid('invalid-bus-width-large', 'A bus of 17 bits', circuit('x', [BI('bi', 17)], []), 'bad_width');
 
 fs.mkdirSync(OUT, {recursive: true});
 for (const old of fs.readdirSync(OUT).filter((f) => f.endsWith('.json'))) {

@@ -34,14 +34,17 @@ import {Simulator} from '../engine/simulator';
 import {Waveform} from '../engine/waveform';
 import {drawTiming} from './timing';
 import {validate} from '../engine/circuit';
-import {GATES, SEQUENTIAL, pinsOf} from '../engine/gates';
+import {GATES, SEQUENTIAL, pinsOf, pinWidth, busWidth} from '../engine/gates';
+import {icPins} from '../engine/flatten';
+import {BUILTIN, builtinDefinition, toDefinition, loadUserIcs, saveUserIc, keyOf} from './iclib';
 import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer';
 
 const PALETTE = [
-    {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1']},
-    {key: 'outputs', types: ['OUTPUT', 'SEVEN_SEG']},
+    {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1', 'BUS_INPUT']},
+    {key: 'outputs', types: ['OUTPUT', 'SEVEN_SEG', 'BUS_OUTPUT']},
     {key: 'gates', types: ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR', 'XNOR', 'BUFFER', 'TRISTATE', 'JUNCTION']},
     {key: 'memory', types: ['SR_LATCH', 'D_FF', 'T_FF', 'JK_FF']},
+    {key: 'bus', types: ['SPLITTER', 'MERGER']},
     {key: 'other', types: ['NOTE']},
 ];
 const CLOCK_HALF_PERIOD = 500;
@@ -87,7 +90,8 @@ export class Workspace {
                 key: g.key,
                 label: t('group_' + g.key),
                 types: g.types.filter((type) => this.isAllowed(type)).map((type) => ({type, label: t('type_' + type)})),
-            })).filter((g) => g.types.length),
+            })).concat(this.isAllowed('SUBCIRCUIT') ? [{key: 'ic', label: t('group_ic'), types: this.icEntries()}] : [])
+                .filter((g) => g.types.length),
             presetGroups: [...new Set(PRESETS.map((p) => p.group))].map((group) => ({
                 label: t('group_' + group),
                 presets: PRESETS.filter((p) => p.group === group).map((p) => ({
@@ -158,7 +162,23 @@ export class Workspace {
      * @returns {object} logiclab-v1 circuit
      */
     getCircuit() {
-        return JSON.parse(JSON.stringify(this.circuit));
+        const copy = JSON.parse(JSON.stringify(this.circuit));
+        if (copy.ics) {
+            const used = new Set();
+            const visit = (nodes) => nodes.filter((n) => n.type === 'SUBCIRCUIT' && copy.ics[n.props.ic] && !used.has(n.props.ic))
+                .forEach((n) => {
+                    used.add(n.props.ic);
+                    visit(copy.ics[n.props.ic].nodes);
+                });
+            visit(copy.nodes);
+            Object.keys(copy.ics).filter((k) => !used.has(k)).forEach((k) => {
+                delete copy.ics[k];
+            });
+            if (!used.size) {
+                delete copy.ics;
+            }
+        }
+        return copy;
     }
 
     /**
@@ -229,7 +249,11 @@ export class Workspace {
     toggle(id) {
         const node = this.node(id);
         node.props = node.props || {};
-        node.props.value = node.props.value ? 0 : 1;
+        if (node.type === 'BUS_INPUT') {
+            node.props.value = ((node.props.value || 0) + 1) % Math.pow(2, busWidth(node));
+        } else {
+            node.props.value = node.props.value ? 0 : 1;
+        }
         this.sim.setInput(id, node.props.value);
         if (this.stepMode) {
             this.stepCount = 0;
@@ -405,6 +429,10 @@ export class Workspace {
      * @param {string} to input pin key "node:pin"
      */
     connect(from, to) {
+        if (from && !this.sameWidth(from, to)) {
+            this.regions.status.textContent = t('status_width_mismatch');
+            return;
+        }
         const existing = this.circuit.wires.find((w) => w.to === to);
         if (existing && existing.locked && !this.lockable) {
             return;
@@ -414,6 +442,21 @@ export class Workspace {
             this.circuit.wires.push({id: this.nextWireId(), from, to});
         }
         this.commit();
+    }
+
+    /**
+     * Do two pins carry the same number of bits?
+     *
+     * @param {string} from output pin key
+     * @param {string} to input pin key
+     * @returns {boolean}
+     */
+    sameWidth(from, to) {
+        const [fromId, fromPin] = from.split(':');
+        const [toId, toPin] = to.split(':');
+        const a = this.node(fromId);
+        const b = this.node(toId);
+        return !a || !b || pinWidth(a, fromPin) === pinWidth(b, toPin);
     }
 
     /**
@@ -458,6 +501,88 @@ export class Workspace {
     }
 
     /**
+     * Palette entries of the integrated circuits: ready-made ones and the ones saved in this browser.
+     *
+     * @returns {{type: string, label: string, ic: boolean}[]}
+     */
+    icEntries() {
+        const user = loadUserIcs();
+        return BUILTIN.map((id) => ({type: id, label: t('preset_' + id + '_title'), ic: true}))
+            .concat(Object.keys(user).map((key) => ({
+                type: key, label: (user[key].meta && user[key].meta.title) || key, ic: true,
+            })));
+    }
+
+    /**
+     * Definition of a library IC by key.
+     *
+     * @param {string} key exercise id or key of a saved IC
+     * @returns {object|null}
+     */
+    icDefinition(key) {
+        const def = BUILTIN.includes(key) ? builtinDefinition(key) : loadUserIcs()[key];
+        if (def && BUILTIN.includes(key)) {
+            def.meta = {title: t('preset_' + key + '_title')};
+        }
+        return def || null;
+    }
+
+    /**
+     * Place an integrated circuit from the library into the circuit.
+     *
+     * @param {string} key library key
+     */
+    addIc(key) {
+        const def = this.icDefinition(key);
+        if (!def || !this.isAllowed('SUBCIRCUIT')) {
+            return;
+        }
+        this.circuit.ics = this.circuit.ics || {};
+        let use = key;
+        for (let k = 2; this.circuit.ics[use] && JSON.stringify(this.circuit.ics[use]) !== JSON.stringify(def); k++) {
+            use = key + '_' + k;
+        }
+        this.circuit.ics[use] = def;
+        let n = 1;
+        while (this.node('ic' + n)) {
+            n++;
+        }
+        this.circuit.nodes.push({id: 'ic' + n, type: 'SUBCIRCUIT', x: 0, y: 0, props: {ic: use, pins: icPins(def)}});
+        this.placeLast();
+    }
+
+    /**
+     * Save the drawn circuit as an integrated circuit in this browser.
+     */
+    saveIc() {
+        const field = this.root.querySelector('[data-action="ic-name"]');
+        const name = field ? field.value.trim() : '';
+        const hasIn = this.circuit.nodes.some((n) => ['INPUT', 'CLOCK', 'BUS_INPUT'].includes(n.type));
+        const hasOut = this.circuit.nodes.some((n) => ['OUTPUT', 'BUS_OUTPUT'].includes(n.type));
+        if (!name || !hasIn || !hasOut || validate(this.circuit) !== null) {
+            this.regions.status.textContent = t('status_ic_invalid');
+            return;
+        }
+        const def = toDefinition({...this.circuit, meta: {title: name}});
+        const key = keyOf(name);
+        if (!saveUserIc(key, def)) {
+            this.regions.status.textContent = t('status_ic_invalid');
+            return;
+        }
+        const group = this.root.querySelector('[data-region="palette"] [data-group="ic"]');
+        if (group && !group.querySelector('[data-ic="' + key + '"]')) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-outline-secondary btn-sm';
+            button.dataset.action = 'add-ic';
+            button.dataset.ic = key;
+            button.textContent = name;
+            group.appendChild(button);
+        }
+        this.regions.status.textContent = t('status_ic_saved', name);
+    }
+
+    /**
      * Add a component from the palette at a free place.
      *
      * @param {string} type node type
@@ -484,10 +609,29 @@ export class Workspace {
         if (type === 'NOTE') {
             node.label = 'Note';
         }
+        if (type === 'BUS_INPUT') {
+            node.props = {width: 4, value: 0};
+            node.label = 'BI' + n;
+        } else if (type === 'BUS_OUTPUT') {
+            node.props = {width: 4};
+            node.label = 'BO' + n;
+        } else if (type === 'SPLITTER' || type === 'MERGER') {
+            node.props = {width: 4};
+        }
+        this.circuit.nodes.push(node);
+        this.placeLast();
+    }
+
+    /**
+     * Give the node added last a free place, select it and record the change.
+     */
+    placeLast() {
+        const node = this.circuit.nodes[this.circuit.nodes.length - 1];
         const {w, h} = sizeOf(node);
+        const others = this.circuit.nodes.slice(0, -1);
         let x = GRID;
         let y = GRID * 2;
-        const taken = (px, py) => this.circuit.nodes.some((o) => {
+        const taken = (px, py) => others.some((o) => {
             const s = sizeOf(o);
             return px < o.x + s.w + GRID && px + w + GRID > o.x && py < o.y + s.h + GRID && py + h + GRID > o.y;
         });
@@ -500,7 +644,6 @@ export class Workspace {
         }
         node.x = x;
         node.y = y;
-        this.circuit.nodes.push(node);
         this.selection = {type: 'node', id: node.id};
         this.commit();
     }
@@ -618,6 +761,8 @@ export class Workspace {
             'export-verilog': () => download(new Blob([toVerilog(this.circuit)], {type: 'text/plain'}), 'logiclab-circuit.v'),
             'import': () => this.root.querySelector('[data-action="import-file"]').click(),
             'add': () => this.addNode(button.dataset.type),
+            'add-ic': () => this.addIc(button.dataset.ic),
+            'save-ic': () => this.saveIc(),
             'delete': () => this.deleteSelection(),
             'toggle-wire-lock': () => this.toggleWireLock(),
         };
@@ -663,6 +808,11 @@ export class Workspace {
                 node.label = value;
             }),
             'prop-inputs': () => node && this.setInputsCount(node, Number(value)),
+            'prop-width': () => node && this.setWidth(node, Number(value)),
+            'prop-busvalue': () => node && this.setProp(node, () => {
+                node.props = node.props || {};
+                node.props.value = Math.max(0, Math.min(Math.pow(2, busWidth(node)) - 1, Math.floor(Number(value) || 0)));
+            }),
             'prop-init': () => node && this.setProp(node, () => {
                 node.props = node.props || {};
                 if (value === '') {
@@ -725,6 +875,27 @@ export class Workspace {
             node.props.inputs = count;
             const valid = new Set(pinsOf(node).inputs.map((p) => node.id + ':' + p));
             this.circuit.wires = this.circuit.wires.filter((w) => !w.to.startsWith(node.id + ':') || valid.has(w.to));
+        });
+    }
+
+    /**
+     * Change the number of bits of a bus node; wires that no longer fit are dropped.
+     *
+     * @param {object} node bus node
+     * @param {number} width new width
+     */
+    setWidth(node, width) {
+        this.setProp(node, () => {
+            node.props = node.props || {};
+            node.props.width = width;
+            if (node.type === 'BUS_INPUT') {
+                node.props.value = Math.min(node.props.value || 0, Math.pow(2, width) - 1);
+            }
+            const pins = new Set(['inputs', 'outputs'].flatMap((k) => pinsOf(node)[k].map((p) => node.id + ':' + p)));
+            this.circuit.wires = this.circuit.wires.filter((w) => {
+                const ends = [w.from, w.to].filter((key) => key.startsWith(node.id + ':'));
+                return ends.every((key) => pins.has(key)) && this.sameWidth(w.from, w.to);
+            });
         });
     }
 
@@ -796,7 +967,7 @@ export class Workspace {
         const sources = [];
         this.circuit.nodes.forEach((n) => {
             (pinsOf(n) ? pinsOf(n).outputs : []).forEach((pin) => {
-                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')'});
+                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')', width: pinWidth(n, pin)});
             });
         });
         const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));
@@ -816,6 +987,11 @@ export class Workspace {
             hasCount: GATES.includes(node.type) || node.type === 'JUNCTION',
             countOptions: (node.type === 'JUNCTION' ? [2, 3, 4, 5, 6, 8] : [2, 3, 4]).map(
                 (v) => ({value: v, label: String(v), selected: v === count})),
+            hasWidth: ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER'].includes(node.type),
+            widthOptions: [2, 3, 4, 5, 6, 7, 8, 12, 16].map((v) => ({value: v, label: String(v), selected: v === busWidth(node)})),
+            hasBusValue: node.type === 'BUS_INPUT',
+            busValue: (node.props && node.props.value) || 0,
+            busMax: Math.pow(2, busWidth(node)) - 1,
             hasInit: SEQUENTIAL.includes(node.type),
             initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
                 ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),
@@ -824,7 +1000,8 @@ export class Workspace {
                 fixed: this.circuit.wires.some((w) => w.to === node.id + ':' + name && w.locked) && !this.lockable,
                 text: t('connect_pin', name),
                 options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
-                    sources.map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
+                    sources.filter((s) => s.width === pinWidth(node, name))
+                        .map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
             })) : [],
         };
     }

@@ -23,6 +23,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {flatten} from './flatten';
 import {X, Z, GATES, UNARY, SEQUENTIAL, OPTIONAL_PINS, pinsOf, not, gate, nextQ, seen, tristate, resolve} from './gates';
 
 const NET_ZERO = 0;
@@ -32,9 +33,13 @@ export class Simulator {
     /**
      * Compile a validated circuit.
      *
-     * @param {object} circuit circuit that passed validate()
+     * @param {object} drawn circuit that passed validate(), possibly with buses and integrated circuits
      */
-    constructor(circuit) {
+    constructor(drawn) {
+        const flat = flatten(drawn);
+        const circuit = flat.circuit;
+        this.pinMap = flat.pinMap;
+        this.busInputs = flat.busInputs;
         this.nodes = [];
         this.byId = new Map();
         let nets = 2;
@@ -98,6 +103,12 @@ export class Simulator {
      * @param {number} value 0 or 1
      */
     setInput(id, value) {
+        if (this.busInputs.has(id)) {
+            for (let i = 0; i < this.busInputs.get(id); i++) {
+                this.setInput(id + '[' + i + ']', Math.floor(value / Math.pow(2, i)) % 2);
+            }
+            return;
+        }
         const rec = this.nodes[this.byId.get(id)];
         rec.value = value ? 1 : 0;
         this.vals[rec.outs[0]] = rec.value;
@@ -134,9 +145,29 @@ export class Simulator {
      * @returns {number|string} 0, 1 or 'X'
      */
     pin(key) {
+        const bits = this.pinMap.get(key);
+        if (bits === undefined) {
+            return this.flatPin(key);
+        }
+        const values = bits.map((k) => (k ? this.flatPin(k) : 'X'));
+        if (values.length === 1) {
+            return values[0];
+        }
+        if (values.includes('X') || values.includes('Z')) {
+            return values.includes('X') ? 'X' : 'Z';
+        }
+        return values.reduce((sum, v, i) => sum + v * Math.pow(2, i), 0);
+    }
+
+    /**
+     * Value of an output pin of the flat circuit.
+     *
+     * @param {string} key flat pin key
+     * @returns {number|string} 0, 1, 'X' or 'Z'
+     */
+    flatPin(key) {
         const net = this.outNet.get(key);
-        const v = net === undefined ? X : this.vals[net];
-        return text(v);
+        return text(net === undefined ? X : this.vals[net]);
     }
 
     /**

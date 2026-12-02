@@ -74,16 +74,20 @@
         <button type="button" class="btn btn-secondary btn-sm" data-action="export-verilog">{{#str}} export_verilog, filter_logiclab {{/str}}</button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="import">{{#str}} import, filter_logiclab {{/str}}</button>
         <input type="file" accept=".json,application/json" data-action="import-file" hidden>
+        <input type="text" class="form-control form-control-sm logiclab-ic-name" data-action="ic-name" maxlength="40"
+            aria-label="{{#str}} ic_name, filter_logiclab {{/str}}" placeholder="{{#str}} ic_name, filter_logiclab {{/str}}">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="save-ic">{{#str}} save_ic, filter_logiclab {{/str}}</button>
         {{/editable}}
     </div>
     <div class="logiclab-body">
         {{#editable}}
         <div class="logiclab-palette" data-region="palette" role="group" aria-label="{{#str}} palette, filter_logiclab {{/str}}">
             {{#groups}}
-            <div class="logiclab-palette-group">
+            <div class="logiclab-palette-group" data-group="{{key}}">
                 <div class="logiclab-palette-title">{{label}}</div>
                 {{#types}}
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-action="add" data-type="{{type}}">{{label}}</button>
+                {{#ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add-ic" data-ic="{{type}}">{{label}}</button>{{/ic}}
+                {{^ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add" data-type="{{type}}">{{label}}</button>{{/ic}}
                 {{/types}}
             </div>
             {{/groups}}

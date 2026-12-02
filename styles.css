@@ -4,6 +4,7 @@
     --ll-zero: #5b6b7f;
     --ll-unknown: #e08a00;
     --ll-highz: #7b5ea7;
+    --ll-bus: #2b6cb0;
     --ll-line: #8a97a8;
     --ll-body: rgba(127, 140, 160, 0.14);
     --ll-select: #0f6cbf;
@@ -167,6 +168,19 @@
 .logiclab-svg .led.v0 {
     fill: var(--ll-zero);
     stroke: var(--ll-zero);
+}
+
+.logiclab-svg .switch.vB {
+    fill: var(--ll-bus);
+    stroke: var(--ll-bus);
+}
+
+.logiclab-svg .logiclab-body.ic {
+    stroke-width: 2;
+}
+
+.logiclab-ic-name {
+    width: 9rem;
 }
 
 .logiclab-svg .switch.vZ,

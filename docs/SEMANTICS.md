@@ -106,11 +106,39 @@ All runs start from power-up and use the `id` of nodes (never the label).
 A circuit is rejected before simulation, with the first error found (nodes in file order, then wires in file
 order): `schema` (`schema` is not `logiclab-v1`), `unknown_type`, `duplicate_id` (nodes and wires share one id
 namespace per kind), `bad_pin` (missing node, missing pin, wrong direction), `multi_driver` (two wires into
-one input pin), `limit`. Limits (also enforced by the PHP verifier): 64 KB of JSON, 500 nodes, 1000 wires,
+one input pin), `width`, `bad_width`, `unknown_ic`, `bad_ic`, `recursion`, `limit`. Limits (also enforced by the PHP
+verifier): 64 KB of JSON, 500 nodes, 1000 wires per circuit or IC definition, 2000 nodes after flattening, nesting depth 8,
 256 test vectors, 10 000 steps in a run. A rejected circuit scores 0 for every check and the report names the
 error code.
 
-## 9. Parity rule
+## 9. Buses and integrated circuits
+
+A circuit with these nodes means exactly the plain circuit that **flattening** produces. Flattening adds no node and no
+delay, so every result of sections 3 to 7 holds for the flat circuit.
+
+| Type | Pins | Meaning |
+|---|---|---|
+| `BUS_INPUT` | `out` (`width` bits) | `props.width` 1..16 (default 4), `props.value` an integer; becomes `width` `INPUT` nodes `id[0]` .. `id[width-1]`, bit 0 the least significant, bit `i` = `floor(value / 2^i) mod 2` |
+| `BUS_OUTPUT` | `in` (`width` bits) | becomes `width` `OUTPUT` nodes `id[0]` .. |
+| `SPLITTER` | `in` (`width` bits), `b0` .. `b{width-1}` | only regroups: `b{i}` is bit `i` of `in` |
+| `MERGER` | `b0` .. `b{width-1}`, `out` (`width` bits) | only regroups: bit `i` of `out` is `b{i}` |
+| `SUBCIRCUIT` | pins of the definition | `props.ic` names a definition in `circuit.ics`; `props.pins` = `{inputs, outputs, widths}` copied from the definition |
+
+- A wire joins pins of the same width, bit by bit (`width` error otherwise). A bus value shown for a pin is the number
+  made of its bits, or `X` / `Z` when any bit is not 0 or 1.
+- **Definition** (`circuit.ics[key]`): a circuit. Its `INPUT`, `CLOCK` and `BUS_INPUT` nodes, in file order, are the input
+  pins named by their `id`; its `OUTPUT` and `BUS_OUTPUT` nodes are the output pins. A definition may contain
+  `SUBCIRCUIT` nodes of other definitions; a definition that contains itself, directly or not, is `recursion`.
+- **Flattening** replaces an instance by the nodes of its definition with the ids prefixed by `<instance id>/`. A wire into
+  an instance pin connects to every place the matching input node of the definition fed; a wire out of an instance pin
+  starts where the matching output node was fed. An instance pin that nothing drives leaves its readers unconnected (`X`).
+  A path made only of ports, splitters and mergers that loops back on itself carries nothing (`X`).
+- Test runs and `analysis` use the ids of the **drawn** circuit: bits of a bus are `id[i]`, nodes inside an instance
+  are not addressable. `gates` and `depth` are measured on the flat circuit (ports, splitters, mergers and instances are
+  not gates); `floating` lists unwired input pins of the drawn circuit, including instance and merger pins.
+- A forbidden-component check (`allowed_gates`, `forbidden_gates`, `allowedTypes`) looks at the flat circuit as well.
+
+## 10. Parity rule
 
 Output of both engines for every case in `tests/fixtures/golden/` must equal `expected`, value for value
 (`0`, `1`, `X`, `osc`, counts). A change to this document requires a change to the corpus in the same commit.

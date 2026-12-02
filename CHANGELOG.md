@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- Buses of 2 to 16 bits (bus input and output, splitter, merger) and integrated circuits: eight ready-made ICs, and the circuit you drew can be saved as an IC in this browser and used again. Exercises 29 and 30.
 - Tri-state buffer (TRISTATE) and bus junction (JUNCTION) with the new value Z (high impedance); shared-bus exercise 28.
 - Z is shown on LEDs, pins and wires; gates and flip-flops read Z as X.
 - Better wire routing: feedback wires go round below the components, wires from different sources use separate lanes.
