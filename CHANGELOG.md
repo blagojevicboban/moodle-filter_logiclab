@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0
+
+- Karnaugh map, timing diagram, step-by-step mode, seven-segment display.
+- 27 exercises, grouped menu, English and Serbian (Latin and Cyrillic) strings.
+- Locked components and wires, limits on allowed components, expression parser for question checks.
+
+## 0.1.0
 
 - Engine: three-valued Jacobi simulator, validation, analysis; PHP mirror in qtype_logiclab.
 - Workspace: SVG drawing area, palette, properties panel with keyboard wiring, undo and redo, clock, truth table and Boolean expressions.
-- Twelve exercises: basic gates, XOR/XNOR, De Morgan, NAND and NOR universality, minimisation, half and full adder, 2:1 multiplexer, SR latch, D flip-flop, shift register.
-- English and Serbian (Latin) strings.
+- Twelve exercises.
