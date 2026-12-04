@@ -126,6 +126,8 @@ export const STR = {
     zoom_in: 'Zoom in',
     zoom_out: 'Zoom out',
     fit: 'Fit to view',
+    fullscreen: 'Full screen',
+    exitfullscreen: 'Exit full screen',
     tick: 'Clock pulse',
     auto_clock: 'Auto clock',
     reset: 'Reset circuit',

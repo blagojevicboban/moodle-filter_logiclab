@@ -490,3 +490,27 @@
 .logiclab-svg .logiclab-body.dc-meter {
     fill: rgba(15, 108, 191, 0.14);
 }
+
+/* Full screen of the workspace (filter_logiclab/fullscreen), when the browser cannot do it itself. */
+html.logiclab-noscroll,
+html.logiclab-noscroll body {
+    overflow: hidden;
+}
+
+.logiclab-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    margin: 0;
+    overflow: auto;
+    background-color: var(--bs-body-bg, #fff);
+}
+
+.logiclab-workspace.logiclab-fullscreen {
+    padding: 0.75rem;
+}
+
+.logiclab-workspace.logiclab-fullscreen .logiclab-canvas,
+.logiclab-workspace.logiclab-fullscreen .logiclab-svg {
+    min-height: 70vh;
+}
