@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- The filter is now called LogicLab Viewer.
+- New full screen button for the workspace, as in the CodeLab and Algorithm plugins.
+
 ## 0.3.2
 
 - LogicLab DC mode: new wire routing. A wire leaves each pin on its own side (left, right, or up for ground), goes round the component bodies instead of through them, and avoids lying on top of or crossing wires of other nets.
