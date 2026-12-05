@@ -5,7 +5,7 @@ from the editor) and `qtype_logiclab` (auto-graded circuit questions).
 
 ## 1. Put a circuit in a page
 
-1. Enable the filter (Site administration, Plugins, Filters, LogicLab Digital Logic Simulator).
+1. Enable the filter (Site administration, Plugins, Filters, LogicLab Viewer).
 2. In a page, book or lesson, click the LogicLab button in the editor. Choose an exercise from the menu or draw your own circuit.
 3. Choose who can change it: **lock circuit editing** lets students operate only the switches; **show the truth table** adds the
    analysis panel.
