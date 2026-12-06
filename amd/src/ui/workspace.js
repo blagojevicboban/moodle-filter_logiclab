@@ -495,7 +495,15 @@ export class Workspace {
      */
     connect(from, to) {
         if (isDcCircuit(this.circuit)) {
-            if (!from || !to || from === to) {
+            if (!to || from === to) {
+                return;
+            }
+            if (!from) {
+                const before = this.circuit.wires.length;
+                this.circuit.wires = this.circuit.wires.filter((w) => w.locked || (w.from !== to && w.to !== to));
+                if (this.circuit.wires.length !== before) {
+                    this.commit();
+                }
                 return;
             }
             const dup = this.circuit.wires.some((w) => (w.from === from && w.to === to) || (w.from === to && w.to === from));
@@ -1213,14 +1221,22 @@ export class Workspace {
             });
         });
         if (dcMode) {
-            return (dcPinsOf(node) || []).map((name) => ({
-                name,
-                fixed: false,
-                text: t('connect_pin', name),
-                options: [{value: '', label: t('unconnected'), selected: true}].concat(
-                    sources.filter((s) => s.value !== node.id + ':' + name)
-                        .map((s) => ({value: s.value, label: s.label, selected: false}))),
-            }));
+            return (dcPinsOf(node) || []).map((name) => {
+                const key = node.id + ':' + name;
+                const wire = this.circuit.wires.find((w) => w.from === key || w.to === key);
+                let peer = '';
+                if (wire) {
+                    peer = wire.from === key ? wire.to : wire.from;
+                }
+                return {
+                    name,
+                    fixed: false,
+                    text: t('connect_pin', name),
+                    options: [{value: '', label: t('unconnected'), selected: !peer}].concat(
+                        sources.filter((s) => s.value !== key)
+                            .map((s) => ({value: s.value, label: s.label, selected: s.value === peer}))),
+                };
+            });
         }
         const pins = pinsOf(node);
         const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));

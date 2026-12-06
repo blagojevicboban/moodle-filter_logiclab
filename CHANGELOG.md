@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5
+
+- DC mode fix: inspector pin dropdowns now show the connected pin from the circuit wires instead of always showing *(not connected)*, and choosing *(not connected)* disconnects unlocked wires on that pin.
+- DC mode fix: selecting ground and other stroke-only DC symbols now highlights them in the selection colour.
+
 ## 0.3.4
 
 - Colour theme button beside the full screen button: switches the workspace between light, dark and high contrast modes, remembered in the browser and shared with CodeLab.

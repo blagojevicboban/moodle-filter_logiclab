@@ -153,7 +153,8 @@
     cursor: default;
 }
 
-.logiclab-svg .logiclab-node.selected .logiclab-body {
+.logiclab-svg .logiclab-node.selected .logiclab-body,
+.logiclab-svg .logiclab-node.selected .logiclab-dc-stroke {
     stroke: var(--ll-select);
     stroke-width: 3;
 }
