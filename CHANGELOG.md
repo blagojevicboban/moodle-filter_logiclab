@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Colour theme button beside the full screen button: switches the workspace between light, dark and high contrast modes, remembered in the browser and shared with CodeLab.
+- Aligned plugin names across the LogicLab Marketplace listings.
+
 ## 0.3.3
 
 - The filter is now called LogicLab Viewer.
