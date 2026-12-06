@@ -478,6 +478,35 @@
     stroke-dasharray: 5 3;
 }
 
+.logiclab-svg .logiclab-dot {
+    stroke: none;
+}
+
+.logiclab-svg .logiclab-dot.v1 {
+    fill: var(--ll-one);
+}
+
+.logiclab-svg .logiclab-dot.v0,
+.logiclab-svg .logiclab-dot.dc-gnd {
+    fill: var(--ll-zero);
+}
+
+.logiclab-svg .logiclab-dot.vZ {
+    fill: var(--ll-highz);
+}
+
+.logiclab-svg .logiclab-dot.vX {
+    fill: var(--ll-unknown);
+}
+
+.logiclab-svg .logiclab-dot.dc-hot {
+    fill: #d97706;
+}
+
+.logiclab-svg .logiclab-dot.dc-short {
+    fill: #dc2626;
+}
+
 .logiclab-svg .logiclab-body.dc-led-lit {
     fill: rgba(234, 179, 8, 0.45);
     stroke: #ca8a04;

@@ -14,28 +14,40 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Wire routing for LogicLab DC mode. DC pins have no direction of signal, so a wire leaves each pin on the side the pin
- * sits on (left, right or up), then joins the two stubs with horizontal and vertical segments. Of a set of candidate paths
- * the router keeps the one that does not cross a component body, does not lie on top of a wire of another net and has
- * the fewest bends.
+ * Wire routing for LogicLab (digital and DC modes). A wire leaves each pin on the side the pin sits on,
+ * then joins the two stubs with horizontal and vertical segments. An A* search over a sparse grid of channels (beside the
+ * component bodies, through the pin stubs and half way between them) finds the cheapest path: length plus penalties for
+ * bends, for crossing a component body, and for crossing or covering a wire of another net.
  *
  * @module     filter_logiclab/ui/dcroute
- * @copyright  2026 Boban Blagojević
+ * @copyright  2026 Boban BlagojeviÄ‡
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 const STUB = 20;
 const STEP = 10;
 const MARGIN = 6;
+const BEND_COST = 15;
+const BACK_COST = 500;
+const BODY_COST = 1000;
+const BODY_LENGTH_COST = 20;
+const OVERLAP_COST = 40;
+const CROSS_COST = 250;
+// Radius of the arc with which a wire hops over a wire of another net.
+const HOP = 5;
 
 /**
- * Exit direction of a DC pin: away from the body.
+ * Exit direction of a DC pin: away from the body; 0, 0 for a junction.
  *
  * @param {{x: number, y: number}} p pin position relative to the node
  * @param {{w: number, h: number}} size node size
  * @returns {{dx: number, dy: number}}
  */
 export function pinDirection(p, size) {
+    // A point has no side: its wires leave in any direction.
+    if (!size.w && !size.h) {
+        return {dx: 0, dy: 0};
+    }
     if (p.y <= 0) {
         return {dx: 0, dy: -1};
     }
@@ -86,77 +98,184 @@ function insideLength(s, r) {
 }
 
 /**
- * Length two collinear segments share, and whether two perpendicular segments cross.
+ * Penalty for a segment that lies on top of, or crosses, wires of other nets. A crossing counts at the end of a segment
+ * too, but not at its start, so that a path split into pieces counts it once.
  *
- * @param {object} s segment
- * @param {object} o other segment
- * @returns {{overlap: number, cross: boolean}}
- */
-function relation(s, o) {
-    const sh = s.y1 === s.y2;
-    const oh = o.y1 === o.y2;
-    if (sh && oh) {
-        if (Math.abs(s.y1 - o.y1) >= 4) {
-            return {overlap: 0, cross: false};
-        }
-        const lo = Math.max(Math.min(s.x1, s.x2), Math.min(o.x1, o.x2));
-        const hi = Math.min(Math.max(s.x1, s.x2), Math.max(o.x1, o.x2));
-        return {overlap: Math.max(0, hi - lo), cross: false};
-    }
-    if (!sh && !oh) {
-        if (Math.abs(s.x1 - o.x1) >= 4) {
-            return {overlap: 0, cross: false};
-        }
-        const lo = Math.max(Math.min(s.y1, s.y2), Math.min(o.y1, o.y2));
-        const hi = Math.min(Math.max(s.y1, s.y2), Math.max(o.y1, o.y2));
-        return {overlap: Math.max(0, hi - lo), cross: false};
-    }
-    const h = sh ? s : o;
-    const v = sh ? o : s;
-    const cross = v.x1 > Math.min(h.x1, h.x2) && v.x1 < Math.max(h.x1, h.x2) &&
-        h.y1 > Math.min(v.y1, v.y2) && h.y1 < Math.max(v.y1, v.y2);
-    return {overlap: 0, cross};
-}
-
-/**
- * Cost of a candidate path.
- *
- * @param {{x: number, y: number}[]} pts full path from pin to pin
- * @param {object[]} obstacles rectangles of the component bodies
+ * @param {object} s segment of the new wire
  * @param {object[]} taken segments of wires already routed, each with a net
  * @param {string} net net of this wire
  * @returns {number}
  */
-function cost(pts, obstacles, taken, net) {
-    const segs = segments(pts);
+function wirePenalty(s, taken, net) {
+    const horizontal = s.y1 === s.y2;
+    const [from, to, at] = horizontal ? [s.x1, s.x2, s.y1] : [s.y1, s.y2, s.x1];
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
     let total = 0;
-    segs.forEach((s, i) => {
-        total += Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
-        // The first and last segments are the stubs on the pin side; they start on a body edge.
-        const end = pts[pts.length - 1];
-        const inner = !(s.x1 === pts[0].x && s.y1 === pts[0].y) && !(s.x2 === end.x && s.y2 === end.y);
-        obstacles.forEach((r) => {
-            const len = insideLength(s, r);
-            if (len > 0 && (inner || !r.own)) {
-                total += 1000 + len * 20;
+    for (const o of taken) {
+        if (o.net === net) {
+            continue;
+        }
+        const parallel = (o.y1 === o.y2) === horizontal;
+        const [ofrom, oto, oat] = o.y1 === o.y2 ? [o.x1, o.x2, o.y1] : [o.y1, o.y2, o.x1];
+        const olo = Math.min(ofrom, oto);
+        const ohi = Math.max(ofrom, oto);
+        if (parallel) {
+            if (Math.abs(oat - at) < 4) {
+                total += Math.max(0, Math.min(hi, ohi) - Math.max(lo, olo)) * OVERLAP_COST;
             }
-        });
-        taken.forEach((o) => {
-            if (o.net === net) {
+        } else if (oat >= lo && oat <= hi && oat !== from && at > olo && at < ohi) {
+            total += CROSS_COST;
+        }
+    }
+    return total;
+}
+
+/**
+ * Cost of one straight piece of a path.
+ *
+ * @param {object} s segment
+ * @param {object[]} obstacles rectangles of the component bodies
+ * @param {object[]} taken segments of wires already routed
+ * @param {string} net net of this wire
+ * @returns {number}
+ */
+function pieceCost(s, obstacles, taken, net) {
+    let total = Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
+    for (const r of obstacles) {
+        const len = insideLength(s, r);
+        if (len > 0) {
+            // The fixed part is paid once, by the piece that enters the body.
+            const within = s.x1 > r.x1 && s.x1 < r.x2 && s.y1 > r.y1 && s.y1 < r.y2;
+            total += (within ? 0 : BODY_COST) + len * BODY_LENGTH_COST;
+        }
+    }
+    return total + wirePenalty(s, taken, net);
+}
+
+/**
+ * A small binary heap of search states ordered by their estimated total cost.
+ *
+ * @returns {{push: Function, pop: Function}}
+ */
+function heap() {
+    const items = [];
+    const swap = (i, j) => {
+        [items[i], items[j]] = [items[j], items[i]];
+    };
+    return {
+        push(item) {
+            items.push(item);
+            for (let i = items.length - 1; i > 0;) {
+                const up = Math.floor((i - 1) / 2);
+                if (items[up].f <= items[i].f) {
+                    break;
+                }
+                swap(i, up);
+                i = up;
+            }
+        },
+        pop() {
+            if (!items.length) {
+                return null;
+            }
+            swap(0, items.length - 1);
+            const out = items.pop();
+            for (let i = 0; ;) {
+                let next = i;
+                [2 * i + 1, 2 * i + 2].forEach((k) => {
+                    if (k < items.length && items[k].f < items[next].f) {
+                        next = k;
+                    }
+                });
+                if (next === i) {
+                    return out;
+                }
+                swap(i, next);
+                i = next;
+            }
+        },
+    };
+}
+
+// Directions of travel, in pairs of opposites.
+const DIRS = [{dx: 1, dy: 0}, {dx: -1, dy: 0}, {dx: 0, dy: 1}, {dx: 0, dy: -1}];
+const opposite = (d) => d + (d % 2 ? -1 : 1);
+const dirIndex = (dx, dy) => DIRS.findIndex((d) => d.dx === dx && d.dy === dy);
+
+/**
+ * Cost of changing the direction of travel.
+ *
+ * @param {number} from previous direction, -1 for none
+ * @param {number} to next direction, -1 for none
+ * @returns {number}
+ */
+function turnCost(from, to) {
+    if (from < 0 || to < 0 || from === to) {
+        return 0;
+    }
+    return opposite(from) === to ? BACK_COST : BEND_COST;
+}
+
+/**
+ * A* search over the crossings of the channel lines.
+ *
+ * @param {object} start point with the direction of travel `dir` (-1 for any)
+ * @param {object} goal point with the direction `dir` in which the path continues after it (-1 for any)
+ * @param {number[]} xs sorted vertical channels, containing both ends
+ * @param {number[]} ys sorted horizontal channels, containing both ends
+ * @param {Function} price cost of a segment
+ * @returns {{x: number, y: number}[]} corner points from start to goal
+ */
+function search(start, goal, xs, ys, price) {
+    const gx = xs.indexOf(goal.x);
+    const gy = ys.indexOf(goal.y);
+    const key = (i, j, d) => (j * xs.length + i) * 5 + d + 1;
+    const estimate = (i, j) => Math.abs(xs[i] - goal.x) + Math.abs(ys[j] - goal.y);
+    const open = heap();
+    const best = new Map();
+    const prices = new Map();
+    const first = {i: xs.indexOf(start.x), j: ys.indexOf(start.y), d: start.dir, g: 0, prev: null};
+    first.f = estimate(first.i, first.j);
+    best.set(key(first.i, first.j, first.d), 0);
+    open.push(first);
+    for (let node = open.pop(); node; node = open.pop()) {
+        if (node.done) {
+            const path = [];
+            for (let n = node.prev; n; n = n.prev) {
+                path.push({x: xs[n.i], y: ys[n.j]});
+            }
+            return path.reverse();
+        }
+        if (node.g > best.get(key(node.i, node.j, node.d))) {
+            continue;
+        }
+        if (node.i === gx && node.j === gy) {
+            const g = node.g + turnCost(node.d, goal.dir);
+            open.push({done: true, g, f: g, prev: node});
+        }
+        DIRS.forEach((dir, d) => {
+            const i = node.i + dir.dx;
+            const j = node.j + dir.dy;
+            if (i < 0 || j < 0 || i >= xs.length || j >= ys.length) {
                 return;
             }
-            const rel = relation(s, o);
-            total += rel.overlap * 40 + (rel.cross ? 250 : 0);
+            // The price of a piece does not depend on the direction of travel apart from a crossing at its far end.
+            const edge = (j * xs.length + i) * 4 + d;
+            let cost = prices.get(edge);
+            if (cost === undefined) {
+                cost = price({x1: xs[node.i], y1: ys[node.j], x2: xs[i], y2: ys[j]});
+                prices.set(edge, cost);
+            }
+            const g = node.g + cost + turnCost(node.d, d);
+            const k = key(i, j, d);
+            if (!best.has(k) || g < best.get(k)) {
+                best.set(k, g);
+                open.push({i, j, d, g, f: g + estimate(i, j), prev: node});
+            }
         });
-        if (i > 0) {
-            const p = segs[i - 1];
-            const turned = (p.y1 === p.y2) !== (s.y1 === s.y2);
-            total += turned ? 15 : 0;
-            const back = !turned && ((p.x2 - p.x1) * (s.x2 - s.x1) < 0 || (p.y2 - p.y1) * (s.y2 - s.y1) < 0);
-            total += back ? 500 : 0;
-        }
-    });
-    return total;
+    }
+    return [start, goal];
 }
 
 /**
@@ -184,23 +303,23 @@ function simplify(pts) {
     return out;
 }
 
+const pathData = (points) => 'M' + points.map((p) => `${p.x},${p.y}`).join(' L');
+
 /**
- * Route one DC wire.
+ * Route one wire. A pin with a direction of 0, 0 (a junction) can be left on any side.
  *
  * @param {{x: number, y: number, dx: number, dy: number}} a first pin, absolute, with its exit direction
  * @param {{x: number, y: number, dx: number, dy: number}} b second pin
  * @param {{x1: number, y1: number, x2: number, y2: number, id: string}[]} obstacles component bodies
  * @param {object[]} taken segments routed before, each with a net; this wire's segments are added to it
  * @param {string} net net of this wire
- * @param {string[]} owners ids of the two components the wire connects
  * @returns {string} SVG path data
  */
-export function routeDc(a, b, obstacles, taken, net, owners) {
-    const sa = {x: a.x + a.dx * STUB, y: a.y + a.dy * STUB};
-    const sb = {x: b.x + b.dx * STUB, y: b.y + b.dy * STUB};
-    const obs = obstacles.map((r) => ({
-        x1: r.x1 - MARGIN, y1: r.y1 - MARGIN, x2: r.x2 + MARGIN, y2: r.y2 + MARGIN, own: owners.includes(r.id),
-    }));
+export function routeDc(a, b, obstacles, taken, net) {
+    const stub = (p) => ({x: p.x + p.dx * STUB, y: p.y + p.dy * STUB});
+    const sa = stub(a);
+    const sb = stub(b);
+    const obs = obstacles.map((r) => ({x1: r.x1 - MARGIN, y1: r.y1 - MARGIN, x2: r.x2 + MARGIN, y2: r.y2 + MARGIN}));
     const xs = new Set([sa.x, sb.x, snap((sa.x + sb.x) / 2)]);
     const ys = new Set([sa.y, sb.y, snap((sa.y + sb.y) / 2)]);
     obstacles.forEach((r) => {
@@ -209,31 +328,123 @@ export function routeDc(a, b, obstacles, taken, net, owners) {
         ys.add(snap(r.y1 - STUB));
         ys.add(snap(r.y2 + STUB));
     });
-    const candidates = [
-        [sa, {x: sb.x, y: sa.y}, sb],
-        [sa, {x: sa.x, y: sb.y}, sb],
-    ];
-    xs.forEach((x) => candidates.push([sa, {x, y: sa.y}, {x, y: sb.y}, sb]));
-    ys.forEach((y) => candidates.push([sa, {x: sa.x, y}, {x: sb.x, y}, sb]));
-    // Two-channel detours: out along a column, across a row, then along another column.
-    xs.forEach((x1) => ys.forEach((y) => {
-        candidates.push([sa, {x: x1, y: sa.y}, {x: x1, y}, {x: sb.x, y}, sb]);
-        candidates.push([sa, {x: sa.x, y}, {x: x1, y}, {x: x1, y: sb.y}, sb]);
-    }));
-    let best = null;
-    let bestCost = Infinity;
-    candidates.forEach((mid) => {
-        // The cost sees the stubs as separate segments, so only they may touch the bodies of the two components.
-        const pts = [a, ...mid, b];
-        const c = cost(pts, obs, taken, net);
-        if (c < bestCost) {
-            bestCost = c;
-            best = pts;
-        }
-    });
-    best = simplify(best);
+    const sorted = (set) => [...set].sort((p, q) => p - q);
+    // The path continues from the second stub against the exit direction of its pin.
+    const middle = search(
+        {...sa, dir: dirIndex(a.dx, a.dy)},
+        {...sb, dir: dirIndex(0 - b.dx, 0 - b.dy)},
+        sorted(xs), sorted(ys), (s) => pieceCost(s, obs, taken, net)
+    );
+    const best = simplify([a, ...middle, b]);
     segments(best).forEach((s) => taken.push({...s, net}));
-    return 'M' + best.map((p) => `${p.x},${p.y}`).join(' L');
+    return pathData(best);
+}
+
+/**
+ * Path data of one wire as it is drawn: where a horizontal piece crosses a wire of another net it hops over it with an
+ * arc, so that a crossing cannot be read as a connection. Crossings close to each other share one arc; one too close to
+ * a corner of this wire is drawn straight.
+ *
+ * @param {object[]} own segments of the wire in drawing order, each with a net
+ * @param {object[]} all segments of all wires
+ * @returns {string} SVG path data
+ */
+function hopData(own, all) {
+    if (!own.length) {
+        return '';
+    }
+    let d = `M${own[0].x1},${own[0].y1}`;
+    own.forEach((s) => {
+        const spans = [];
+        if (s.y1 === s.y2) {
+            const lo = Math.min(s.x1, s.x2);
+            const hi = Math.max(s.x1, s.x2);
+            all.filter((o) => o.net !== s.net && o.x1 === o.x2 && o.x1 - HOP > lo && o.x1 + HOP < hi &&
+                Math.min(o.y1, o.y2) < s.y1 && s.y1 < Math.max(o.y1, o.y2))
+                .map((o) => o.x1)
+                .sort((p, q) => p - q)
+                .forEach((x) => {
+                    const last = spans[spans.length - 1];
+                    if (last && x - HOP <= last[1]) {
+                        last[1] = x + HOP;
+                    } else {
+                        spans.push([x - HOP, x + HOP]);
+                    }
+                });
+        }
+        const right = s.x2 > s.x1;
+        (right ? spans : spans.reverse()).forEach(([from, to]) => {
+            const [first, second] = right ? [from, to] : [to, from];
+            d += ` L${first},${s.y1} A${(to - from) / 2},${HOP} 0 0 ${right ? 1 : 0} ${second},${s.y1}`;
+        });
+        d += ` L${s.x2},${s.y2}`;
+    });
+    return d;
+}
+
+/**
+ * Route all wires of a drawing: one after another, then once more each with all the others in place, which removes most of
+ * the crossings that come from the order of the wires. Hand-shaped wires keep their path; the others route around them.
+ *
+ * @param {{a: object, b: object, net: string, via: object[]}[]} wires pins, net and optional waypoints of every wire
+ * @param {object[]} obstacles component bodies
+ * @param {boolean} [refine] run the second pass
+ * @returns {{paths: string[], drawn: string[], segments: object[]}} per wire the SVG path data of its corners and the path
+ *     as drawn, with hops over other nets; the routed segments with their nets
+ */
+export function routeAll(wires, obstacles, refine = true) {
+    const own = [];
+    const paths = wires.map(() => '');
+    const route = (i) => {
+        const taken = [].concat(...own.filter((list, k) => list && k !== i));
+        const before = taken.length;
+        paths[i] = routeDc(wires[i].a, wires[i].b, obstacles, taken, wires[i].net);
+        own[i] = taken.slice(before);
+    };
+    wires.forEach((w, i) => route(i));
+    if (refine) {
+        wires.forEach((w, i) => route(i));
+    }
+    const all = [].concat(...own);
+    return {paths, drawn: wires.map((w, i) => hopData(own[i] || [], all)), segments: all};
+}
+
+/**
+ * Points where wires of one net branch: three or more directions meet there.
+ *
+ * @param {{x1: number, y1: number, x2: number, y2: number, net: string}[]} taken routed segments
+ * @returns {{x: number, y: number, net: string}[]}
+ */
+export function junctionDots(taken) {
+    const dots = new Map();
+    taken.forEach((s) => {
+        [{x: s.x1, y: s.y1}, {x: s.x2, y: s.y2}].forEach((p) => {
+            const key = `${s.net}|${p.x},${p.y}`;
+            if (dots.has(key)) {
+                return;
+            }
+            const arms = new Set();
+            taken.filter((o) => o.net === s.net).forEach((o) => {
+                if (o.y1 === o.y2 && o.y1 === p.y) {
+                    if (Math.min(o.x1, o.x2) < p.x && p.x <= Math.max(o.x1, o.x2)) {
+                        arms.add('left');
+                    }
+                    if (Math.min(o.x1, o.x2) <= p.x && p.x < Math.max(o.x1, o.x2)) {
+                        arms.add('right');
+                    }
+                } else if (o.x1 === o.x2 && o.x1 === p.x) {
+                    if (Math.min(o.y1, o.y2) < p.y && p.y <= Math.max(o.y1, o.y2)) {
+                        arms.add('up');
+                    }
+                    if (Math.min(o.y1, o.y2) <= p.y && p.y < Math.max(o.y1, o.y2)) {
+                        arms.add('down');
+                    }
+                }
+            });
+            dots.set(key, arms.size > 2 ? {x: p.x, y: p.y, net: s.net} : null);
+        });
+    });
+    return [...dots.values()].filter(Boolean);
 }
 
 /**

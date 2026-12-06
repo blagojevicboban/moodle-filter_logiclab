@@ -22,8 +22,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {sizeOf, pinPositions, outline, iecOutline, routeWire, lane, GRID} from './geometry';
-import {routeDc, pinDirection, dcNets} from './dcroute';
+import {sizeOf, pinPositions, outline, iecOutline, GRID} from './geometry';
+import {routeAll, junctionDots, pinDirection, dcNets} from './dcroute';
 import {SEQUENTIAL} from '../engine/gates';
 import {isDcCircuit, DC_TYPES, dcProps} from '../engine/dc';
 import {t} from './strings';
@@ -271,40 +271,50 @@ export class Canvas {
         const wires = svgEl('g', {'class': 'logiclab-wires'}, this.layer);
         const inputValue = new Map();
         const nets = dcMode ? dcNets(circuit.wires) : null;
-        const taken = [];
-        const obstacles = dcMode ? circuit.nodes.filter((n) => n.type !== 'NOTE').map((n) => {
+        const obstacles = circuit.nodes.filter((n) => n.type !== 'NOTE').map((n) => {
             const {w, h} = sizeOf(n);
             const text = n.type === 'DC_GROUND' ? 0 : 16;
-            return {id: n.id, x1: n.x, y1: n.y - text, x2: n.x + w, y2: n.y + h + text};
-        }) : [];
-        circuit.wires.forEach((wire) => {
+            return {id: n.id, x1: n.x, y1: n.y - text, x2: n.x + w, y2: n.y + h + (dcMode ? text : 6)};
+        });
+        const wireInputs = circuit.wires.map((wire) => {
             const [fromId, fromPin] = wire.from.split(':');
             const [toId, toPin] = wire.to.split(':');
             const from = byId.get(fromId);
             const to = byId.get(toId);
             const a = this.pinPoint(from, dcMode ? 'dc' : 'outputs', fromPin);
             const b = this.pinPoint(to, dcMode ? 'dc' : 'inputs', toPin);
+            const da = dcMode ? pinDirection(pinPositions(from).dc[fromPin], sizeOf(from)) : {dx: 1, dy: 0};
+            const db = dcMode ? pinDirection(pinPositions(to).dc[toPin], sizeOf(to)) : {dx: -1, dy: 0};
+            return {a: {...a, ...da}, b: {...b, ...db}, net: dcMode ? nets.get(wire.from) : wire.from};
+        });
+        const routed = routeAll(wireInputs, obstacles, true);
+        const classOfNet = new Map();
+        circuit.wires.forEach((wire, i) => {
+            const [fromId] = wire.from.split(':');
+            const [toId] = wire.to.split(':');
+            const from = byId.get(fromId);
+            const to = byId.get(toId);
             const v = dcMode ? '' : valueOf(wire.from);
             if (!dcMode) {
                 inputValue.set(wire.to, v);
             }
-            const bottom = Math.max(from.y + sizeOf(from).h, to.y + sizeOf(to).h);
-            let d;
-            if (dcMode) {
-                const da = pinDirection(pinPositions(from).dc[fromPin], sizeOf(from));
-                const db = pinDirection(pinPositions(to).dc[toPin], sizeOf(to));
-                d = routeDc({...a, ...da}, {...b, ...db}, obstacles, taken, nets.get(wire.from), [fromId, toId]);
-            } else {
-                d = routeWire(a, b, lane(wire.from), bottom);
-            }
             const selected = selection && selection.type === 'wire' && selection.id === wire.id;
-            const cls = 'logiclab-wire ' + wireClass(wire, dcMode, v, dcResult);
-            svgEl('path', {'d': d, 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),
+            const state = wireClass(wire, dcMode, v, dcResult);
+            classOfNet.set(wireInputs[i].net, state);
+            const cls = 'logiclab-wire ' + state;
+            svgEl('path', {'d': routed.drawn[i], 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),
                 'aria-hidden': 'true'}, wires);
-            const hit = svgEl('path', {'d': d, 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
+            const hit = svgEl('path', {'d': routed.paths[i], 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
             const title = svgEl('title', {}, hit);
             const shown = wireShownValue(wire, dcMode, v, dcResult);
             title.textContent = t('wire_aria', {from: from.label || from.id, to: to.label || to.id, value: shown});
+        });
+        junctionDots(routed.segments).forEach((dot) => {
+            svgEl('circle', {
+                cx: dot.x, cy: dot.y, r: 3,
+                'class': 'logiclab-dot ' + (classOfNet.get(dot.net) || 'v0'),
+                'aria-hidden': 'true',
+            }, wires);
         });
         circuit.nodes.forEach((node) => this.drawNode(node, valueOf, inputValue, selection));
         this.temp = svgEl('path', {'class': 'logiclab-temp-wire', 'd': ''}, this.layer);

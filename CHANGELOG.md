@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- Digital mode wire routing: upgraded to the two-pass A* obstacle-avoiding router (shared with DC mode) so wires route around gate bodies instead of cutting through them, with junction dots at branch points and small arcs hopping over crossing wires.
+
 ## 0.3.5
 
 - DC mode fix: inspector pin dropdowns now show the connected pin from the circuit wires instead of always showing *(not connected)*, and choosing *(not connected)* disconnects unlocked wires on that pin.
