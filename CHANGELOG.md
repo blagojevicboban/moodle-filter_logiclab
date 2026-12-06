@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Class view: the teacher opens a list of the copies of the exercise the students changed, shows one large and can hide the names. Students' own copies are kept on the server, so they continue on another device, and Restore original brings back the starting state.
+- Follow the teacher: the teacher broadcasts an exercise live and the students are offered to follow it (never automatic, the workspace is locked while following; Take a copy keeps the teacher's work). Same as in CodeLab and Algorithm.
+- New capabilities viewclasswork, sharework and broadcast (teachers and managers, students), two tables, a daily cleanup task and privacy provider; lang strings in English and Serbian.
+
 ## 0.3.6
 
 - Digital mode wire routing: upgraded to the two-pass A* obstacle-avoiding router (shared with DC mode) so wires route around gate bodies instead of cutting through them, with junction dots at branch points and small arcs hopping over crossing wires.
