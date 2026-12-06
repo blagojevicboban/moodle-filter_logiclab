@@ -29,6 +29,7 @@ import {PRESETS, getPreset} from './presets';
 import {sizeOf, GRID} from './geometry';
 import {t} from './strings';
 import {fullscreenButton} from '../fullscreen';
+import {themeButton} from '../theme';
 import {download, downloadSvg, downloadPng} from './exporter';
 import {toVerilog} from '../engine/verilog';
 import {Simulator} from '../engine/simulator';
@@ -128,7 +129,9 @@ export class Workspace {
             onNudge: (dx, dy) => this.nudge(dx, dy),
         });
         const frame = this.root.querySelector('.logiclab-workspace');
-        this.root.querySelector('.logiclab-toolbar').append(fullscreenButton({root: frame, label: t('fullscreen'),
+        this.root.querySelector('.logiclab-toolbar').append(themeButton({root: frame, label: t('toggletheme'),
+            names: {'vs': t('theme_light'), 'vs-dark': t('theme_dark'), 'hc-black': t('theme_contrast')},
+            className: 'btn btn-secondary btn-sm'}), fullscreenButton({root: frame, label: t('fullscreen'),
             exitLabel: t('exitfullscreen'), className: 'btn btn-secondary btn-sm', onChange: () => this.canvas.fit()}));
         this.root.addEventListener('click', (e) => this.onClick(e));
         this.root.addEventListener('change', (e) => this.onChange(e));

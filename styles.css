@@ -514,3 +514,14 @@ html.logiclab-noscroll body {
 .logiclab-workspace.logiclab-fullscreen .logiclab-svg {
     min-height: 70vh;
 }
+
+/* Colour themes (filter_logiclab/theme): dark and high contrast turn the colours of the workspace round. */
+.logiclab-workspace[data-labtheme="vs-dark"] {
+    background-color: #fff;
+    filter: invert(0.92) hue-rotate(180deg);
+}
+
+.logiclab-workspace[data-labtheme="hc-black"] {
+    background-color: #fff;
+    filter: invert(1) hue-rotate(180deg) contrast(1.5);
+}
