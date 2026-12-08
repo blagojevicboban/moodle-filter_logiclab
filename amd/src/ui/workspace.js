@@ -691,7 +691,7 @@ export class Workspace {
             node.label = 'CLK';
         }
         if (type === 'NOTE') {
-            node.label = 'Note';
+            node.label = t('type_NOTE');
         }
         if (type === 'BUS_INPUT') {
             node.props = {width: 4, value: 0};
