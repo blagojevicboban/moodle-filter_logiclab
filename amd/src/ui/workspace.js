@@ -23,22 +23,22 @@
 
 import Templates from 'core/templates';
 import Notification from 'core/notification';
-import {Canvas} from './canvas';
+import {Canvas} from './canvas-lazy';
 import {History} from './history';
-import {PRESETS, getPreset} from './presets';
-import {sizeOf, GRID} from './geometry';
-import {t} from './strings';
-import {fullscreenButton} from '../fullscreen';
-import {themeButton} from '../theme';
-import {download, downloadSvg, downloadPng} from './exporter';
-import {toVerilog} from '../engine/verilog';
-import {Simulator} from '../engine/simulator';
-import {Waveform} from '../engine/waveform';
-import {drawTiming} from './timing';
+import {PRESETS, getPreset} from './presets-lazy';
+import {sizeOf, GRID} from './geometry-lazy';
+import {t} from './strings-lazy';
+import {fullscreenButton} from '../fullscreen-lazy';
+import {themeButton} from '../theme-lazy';
+import {download, downloadSvg, downloadPng} from './exporter-lazy';
+import {toVerilog} from '../engine/verilog-lazy';
+import {Simulator} from '../engine/simulator-lazy';
+import {Waveform} from '../engine/waveform-lazy';
+import {drawTiming} from './timing-lazy';
 import {validate} from '../engine/circuit';
-import {GATES, SEQUENTIAL, pinsOf, pinWidth, busWidth} from '../engine/gates';
-import {icPins} from '../engine/flatten';
-import {BUILTIN, builtinDefinition, toDefinition, loadUserIcs, saveUserIc, keyOf} from './iclib';
+import {GATES, SEQUENTIAL, pinsOf, pinWidth, busWidth} from '../engine/gates-lazy';
+import {icPins} from '../engine/flatten-lazy';
+import {BUILTIN, builtinDefinition, toDefinition, loadUserIcs, saveUserIc, keyOf} from './iclib-lazy';
 import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer';
 import {isDcCircuit, validateDc, solveDc, DC_TYPES, dcPinsOf, dcProps} from '../engine/dc';
 

@@ -24,12 +24,12 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {getPreset} from '../../amd/src/ui/presets.js';
-import {Simulator} from '../../amd/src/engine/simulator.js';
-import {runCase} from '../../amd/src/engine/runner.js';
+import {getPreset} from '../../amd/src/ui/presets-lazy.js';
+import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
+import {runCase} from '../../amd/src/engine/runner-lazy.js';
 import {validate} from '../../amd/src/engine/circuit.js';
-import {toVerilog} from '../../amd/src/engine/verilog.js';
-import {toDefinition} from '../../amd/src/ui/icdef.js';
+import {toVerilog} from '../../amd/src/engine/verilog-lazy.js';
+import {toDefinition} from '../../amd/src/ui/icdef-lazy.js';
 
 test('full adder from two half-adder ICs matches the full adder', () => {
     const rows = runCase({circuit: getPreset('p29_ic_full_adder'), run: {

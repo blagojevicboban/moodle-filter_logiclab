@@ -21,7 +21,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {sizeOf, GRID} from './geometry';
+import {sizeOf, GRID} from './geometry-lazy';
 
 const SOURCES = ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1'];
 const COLUMN = 160;

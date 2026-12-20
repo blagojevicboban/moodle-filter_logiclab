@@ -23,13 +23,13 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PRESETS, getPreset} from '../../amd/src/ui/presets.js';
+import {PRESETS, getPreset} from '../../amd/src/ui/presets-lazy.js';
 import {validate, analyse} from '../../amd/src/engine/circuit.js';
 import {isDcCircuit, validateDc, solveDc} from '../../amd/src/engine/dc.js';
-import {runCase} from '../../amd/src/engine/runner.js';
+import {runCase} from '../../amd/src/engine/runner-lazy.js';
 import {buildTable} from '../../amd/src/engine/analyzer.js';
-import {Simulator} from '../../amd/src/engine/simulator.js';
-import {STR} from '../../amd/src/ui/strings.js';
+import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
+import {STR} from '../../amd/src/ui/strings-lazy.js';
 
 const bits = (n, width) => [...n.toString(2).padStart(width, '0')].map(Number);
 const num = (list) => list.reduce((a, b) => a * 2 + b, 0);

@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {STR} from '../../amd/src/ui/strings.js';
+import {STR} from '../../amd/src/ui/strings-lazy.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const keysOf = (lang) => [...fs.readFileSync(path.join(root, 'lang', lang, 'filter_logiclab.php'), 'utf8')

@@ -23,7 +23,7 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {routeWire, lane} from '../../amd/src/ui/geometry.js';
+import {routeWire, lane} from '../../amd/src/ui/geometry-lazy.js';
 
 const vertical = (d) => [...d.matchAll(/V(-?[\d.]+)/g)].map((m) => Number(m[1]));
 const horizontal = (d) => [...d.matchAll(/H(-?[\d.]+)/g)].map((m) => Number(m[1]));

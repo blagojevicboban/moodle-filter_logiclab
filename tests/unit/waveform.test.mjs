@@ -23,10 +23,10 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Waveform} from '../../amd/src/engine/waveform.js';
-import {Simulator} from '../../amd/src/engine/simulator.js';
-import {lanePaths} from '../../amd/src/ui/timing.js';
-import {getPreset} from '../../amd/src/ui/presets.js';
+import {Waveform} from '../../amd/src/engine/waveform-lazy.js';
+import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
+import {lanePaths} from '../../amd/src/ui/timing-lazy.js';
+import {getPreset} from '../../amd/src/ui/presets-lazy.js';
 
 test('samples follow the switches, the clock and the LEDs', () => {
     const circuit = getPreset('p18_d_flip_flop');

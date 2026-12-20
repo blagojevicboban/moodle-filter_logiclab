@@ -23,8 +23,8 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {getPreset} from '../../amd/src/ui/presets.js';
-import {toVerilog} from '../../amd/src/engine/verilog.js';
+import {getPreset} from '../../amd/src/ui/presets-lazy.js';
+import {toVerilog} from '../../amd/src/engine/verilog-lazy.js';
 
 test('half adder becomes assigns on named ports', () => {
     const v = toVerilog(getPreset('p07_half_adder'));

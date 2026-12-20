@@ -23,10 +23,10 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PRESETS, getPreset} from '../../amd/src/ui/presets.js';
+import {PRESETS, getPreset} from '../../amd/src/ui/presets-lazy.js';
 import {validate} from '../../amd/src/engine/circuit.js';
 import {isDcCircuit, validateDc} from '../../amd/src/engine/dc.js';
-import {runCase} from '../../amd/src/engine/runner.js';
+import {runCase} from '../../amd/src/engine/runner-lazy.js';
 import {buildTable} from '../../amd/src/engine/analyzer.js';
 
 const rowsOf = (id) => buildTable(getPreset(id));

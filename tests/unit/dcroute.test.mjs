@@ -23,8 +23,8 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {getPreset} from '../../amd/src/ui/presets.js';
-import {sizeOf, pinPositions} from '../../amd/src/ui/geometry.js';
+import {getPreset} from '../../amd/src/ui/presets-lazy.js';
+import {sizeOf, pinPositions} from '../../amd/src/ui/geometry-lazy.js';
 import {routeDc, pinDirection, dcNets} from '../../amd/src/ui/dcroute.js';
 
 const points = (d) => d.slice(1).split(' L').map((p) => {

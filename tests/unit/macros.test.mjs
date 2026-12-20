@@ -24,10 +24,10 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Simulator} from '../../amd/src/engine/simulator.js';
+import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
 import {validate, analyse} from '../../amd/src/engine/circuit.js';
-import {icPins} from '../../amd/src/engine/flatten.js';
-import {macroPins, macroDef} from '../../amd/src/engine/macros.js';
+import {icPins} from '../../amd/src/engine/flatten-lazy.js';
+import {macroPins, macroDef} from '../../amd/src/engine/macros-lazy.js';
 
 const bus = (id, width, value = 0) => ({id, type: 'BUS_INPUT', label: id, props: {width, value}});
 const busOut = (id, width) => ({id, type: 'BUS_OUTPUT', label: id, props: {width}});

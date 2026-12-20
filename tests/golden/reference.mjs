@@ -23,7 +23,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {MACRO_TYPES, macroDef, macroPins, macroError} from '../../amd/src/engine/macros.js';
+import {MACRO_TYPES, macroDef, macroPins, macroError} from '../../amd/src/engine/macros-lazy.js';
 
 const GATES = ['AND', 'OR', 'NAND', 'NOR', 'XOR', 'XNOR'];
 const UNARY = ['NOT', 'BUFFER'];

@@ -22,10 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {SEQUENTIAL} from './gates';
+import {SEQUENTIAL} from './gates-lazy';
 import {validate, analyse} from './circuit';
-import {runCase} from './runner';
-import {flatten} from './flatten';
+import {runCase} from './runner-lazy';
+import {flatten} from './flatten-lazy';
 
 export const MAX_TABLE_INPUTS = 6;
 export const MAX_KARNAUGH_INPUTS = 4;

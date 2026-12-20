@@ -21,9 +21,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {GATES, UNARY, NON_GATES, OPTIONAL_PINS, pinsOf, pinWidth} from './gates';
-import {flatten, isHierarchical, icPins} from './flatten';
-import {MACRO_TYPES, macroError} from './macros';
+import {GATES, UNARY, NON_GATES, OPTIONAL_PINS, pinsOf, pinWidth} from './gates-lazy';
+import {flatten, isHierarchical, icPins} from './flatten-lazy';
+import {MACRO_TYPES, macroError} from './macros-lazy';
 
 export const SCHEMA = 'logiclab-v1';
 export const LIMITS = {nodes: 500, wires: 1000, vectors: 256, steps: 10000, bytes: 65536};
