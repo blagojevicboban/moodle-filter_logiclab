@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 - 2026-12-22
+
+- The circuit is now fitted to the view when it is built inside a hidden area, such as the collapsed submission panel of the assignment grading page, where it used to appear tiny.
+
 ## 0.4.2 - 2026-12-20
 
 - Faster pages on the whole site: the internal modules are no longer part of the JavaScript that Moodle loads on every page (first.js). They are loaded only on pages that use the plugin.

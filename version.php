@@ -25,10 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'filter_logiclab';
-$plugin->version   = 2026122000;
+$plugin->version   = 2026122200;
 $plugin->requires  = 2024100700; // Moodle 4.5.
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.4.2';
+$plugin->release   = '0.4.3';
 $plugin->source    = 'https://github.com/blagojevicboban/moodle-filter_logiclab';
 $plugin->tracker   = 'https://github.com/blagojevicboban/moodle-filter_logiclab/issues';

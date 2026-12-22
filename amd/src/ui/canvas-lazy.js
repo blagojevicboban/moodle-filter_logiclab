@@ -231,12 +231,34 @@ export class Canvas {
             y2 = Math.max(y2, n.y + h);
         });
         const rect = this.svg.getBoundingClientRect();
+        if (!rect.width || !rect.height) {
+            this.fitWhenVisible();
+            return;
+        }
         const pad = 24;
         const fitW = (rect.width - 2 * pad) / (x2 - x1);
         const fitH = (rect.height - 2 * pad) / (y2 - y1);
         const k = Math.min(1.5, Math.max(MIN_ZOOM, Math.min(fitW, fitH)));
         this.view = {k, x: pad - x1 * k + (rect.width - 2 * pad - (x2 - x1) * k) / 2, y: pad - y1 * k};
         this.applyView();
+    }
+
+    /**
+     * Fit later: a drawing that is built while hidden (a collapsed panel or section) has no size to fit into yet.
+     */
+    fitWhenVisible() {
+        if (this.resizeWatch || typeof ResizeObserver === 'undefined') {
+            return;
+        }
+        this.resizeWatch = new ResizeObserver(() => {
+            const rect = this.svg.getBoundingClientRect();
+            if (rect.width && rect.height) {
+                this.resizeWatch.disconnect();
+                this.resizeWatch = null;
+                this.fit();
+            }
+        });
+        this.resizeWatch.observe(this.svg);
     }
 
     /**
