@@ -1,5 +1,7 @@
 # moodle-filter_logiclab
 
+**Website:** [LogicLab on CodeLab Edu](https://codelabedu.com/logic-circuit-simulator-moodle) · [playground](https://codelabedu.com/play-logiclab) · [free question packs](https://codelabedu.com/packs)
+
 LogicLab: a digital logic simulator for Moodle (`filter_logiclab`, `tiny_logiclab`, `qtype_logiclab`). Work in progress,
 see `docs/SEMANTICS.md` for the exact meaning of a circuit and `tests/fixtures/golden/` for the corpus that the JavaScript
 engine and the PHP verifier (`moodle-qtype_logiclab`) must both reproduce.
