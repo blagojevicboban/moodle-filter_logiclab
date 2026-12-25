@@ -18,3 +18,12 @@ Attributes: `data-preset` (exercise id), `data-circuit` (logiclab-v1 JSON), `dat
 
 Development: `node --import ./tests/register.mjs --test tests/golden/*.test.mjs tests/unit/*.test.mjs`,
 `bash devtools/sync-logiclab.sh` (from `C:\tsp`, lint, build and install into the WSL Moodle).
+
+## Support the project
+
+This plugin is free and open source, and every feature in it stays free. If it is useful in your teaching, you can support its development:
+
+- [Sponsor on GitHub](https://github.com/sponsors/blagojevicboban)
+- [Donate via PayPal](https://paypal.me/blagojevicboban)
+
+A donation is voluntary. It does not unlock features or buy support. Bug reports and ideas are just as welcome in the issue tracker of this repository.
