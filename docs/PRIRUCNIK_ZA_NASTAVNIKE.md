@@ -38,7 +38,10 @@ Dodajte pitanje tipa **LogicLab kolo**.
      delove koje studenti treba da naprave.
    - *Strukturna provera*: najviše kapija, najveća dubina, dozvoljene kapije, zabranjene kapije, nema nepovezanih ulaza.
    - Označite *Delimični bodovi prema udelu tačnih redova* da svaki tačan red nosi bodove.
-   Sekvencijalne provere (`sequential_vectors`) pišu se u JSON polju; format je u tabeli u engleskom vodiču (`TEACHER_GUIDE.md`).
+   - *Dodaj proveru taktovanog niza* otvara tabelu koraka: ulazi, takt i očekivani izlazi za svaki korak.
+   - *Dodaj proveru DC merenja* (DC kola): komponenta, veličina, očekivana vrednost i tolerancija. Struje su u mA.
+   U obe forme *Preuzmi očekivane vrednosti sa table* upisuje ono što daje kolo koje je sada na tabli, pa prvo napravite rešenje.
+   JSON polje ispod uvek prikazuje iste provere; format je u tabeli u engleskom vodiču (`TEACHER_GUIDE.md`).
 4. Odlučite da li studenti vide tablicu istinitosti i izraze (na ispitu ih sakrijte).
 
 ### Kako je ocenjivanje zaštićeno

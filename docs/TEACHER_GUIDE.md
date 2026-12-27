@@ -51,7 +51,10 @@ Add a question of type **LogicLab circuit**.
      the parts students should build.
    - *Structural check*: maximum gates, maximum depth, allowed gates, forbidden gates, no unconnected inputs.
    - Tick *Partial credit by the share of correct rows* to give credit for each correct row.
-   Sequential checks (`sequential_vectors`) are written in the JSON field; see the table below.
+   - *Add clocked sequence check* opens a table of steps: the inputs, the clock and the expected outputs of each step.
+   - *Add DC measurement check* (DC circuits): the component, the quantity, the expected value and the tolerance. Currents are in mA.
+   In both forms *Take the expected values from the board* fills in what the circuit now on the board gives, so build the solution first.
+   The JSON field below always shows the same checks; its format is in the table below.
 4. Decide whether students see the truth table and expressions (hide them in an exam).
 
 ### Check types (JSON)
