@@ -71,10 +71,12 @@ count as gates. Depth is the longest path of gates between switches or flip-flop
 ### How grading is protected
 
 The student's browser sends only the circuit. The server parses it, checks that every locked part is unchanged, that only allowed
-components are used, and that it is not larger than 64 KB, then simulates it itself for every check. It never trusts a grade or a
+components are used, and that it is not larger than 256 KB, then simulates it itself for every check. It never trusts a grade or a
 table from the browser. Each row is simulated from the power-up state, so a latch has to be driven into a known state by the inputs of
 the row.
 
 ## 5. Privacy and limits
 
-LogicLab stores no personal data and calls no external service. A circuit has at most 500 components, 1000 wires and 64 KB of JSON.
+In a course, LogicLab stores the working copies of the students for Class view and the live broadcasts of the teacher for Follow the
+teacher; old records are deleted daily, and the Moodle Privacy API exports and deletes them. It calls no external service. A circuit has
+at most 500 components, 1000 wires and 256 KB of JSON (64 KB when it is embedded with the TinyMCE button).

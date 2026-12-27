@@ -44,9 +44,11 @@ Dodajte pitanje tipa **LogicLab kolo**.
 ### Kako je ocenjivanje zaštićeno
 
 Studentov pregledač šalje samo kolo. Server ga parsira, proverava da je svaki zaključani deo nepromenjen, da su korišćene samo
-dozvoljene komponente i da kolo nije veće od 64 KB, pa samo simulira kolo za svaku proveru. Nikad ne veruje oceni ni tablici iz
+dozvoljene komponente i da kolo nije veće od 256 KB, pa samo simulira kolo za svaku proveru. Nikad ne veruje oceni ni tablici iz
 pregledača. Svaki red se simulira iz početnog stanja, pa latch mora da se dovede u poznato stanje ulazima tog reda.
 
 ## 4. Privatnost i ograničenja
 
-LogicLab ne čuva lične podatke i ne poziva spoljne servise. Kolo ima najviše 500 komponenti, 1000 žica i 64 KB JSON-a.
+U kursu LogicLab čuva radne kopije učenika za pregled odeljenja i prenos uživo za praćenje nastavnika; stari zapisi se brišu svakog dana,
+a Moodle Privacy API ih izvozi i briše. Ne poziva spoljne servise. Kolo ima najviše 500 komponenti, 1000 žica i 256 KB JSON-a (64 KB kada
+se ubacuje TinyMCE dugmetom).

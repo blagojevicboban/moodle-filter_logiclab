@@ -107,7 +107,7 @@ A circuit is rejected before simulation, with the first error found (nodes in fi
 order): `schema` (`schema` is not `logiclab-v1`), `unknown_type`, `duplicate_id` (nodes and wires share one id
 namespace per kind), `bad_pin` (missing node, missing pin, wrong direction), `multi_driver` (two wires into
 one input pin), `width`, `bad_width`, `unknown_ic`, `bad_ic`, `recursion`, `limit`. Limits (also enforced by the PHP
-verifier): 64 KB of JSON, 500 nodes, 1000 wires per circuit or IC definition, 2000 nodes after flattening, nesting depth 8,
+verifier): 256 KB of JSON, 500 nodes, 1000 wires per circuit or IC definition, 2000 nodes after flattening, nesting depth 8,
 256 test vectors, 10 000 steps in a run. A rejected circuit scores 0 for every check and the report names the
 error code.
 

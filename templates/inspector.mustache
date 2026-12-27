@@ -171,13 +171,13 @@
 {{#hasVoltage}}
 <label class="logiclab-field">
     <span>{{#str}} prop_voltage, filter_logiclab {{/str}}</span>
-    <input type="number" step="0.5" min="0" max="100" class="form-control form-control-sm" data-action="prop-voltage" value="{{voltage}}" {{^canEdit}}disabled{{/canEdit}}>
+    <input type="number" step="any" min="0" max="100" class="form-control form-control-sm" data-action="prop-voltage" value="{{voltage}}" {{^canEdit}}disabled{{/canEdit}}>
 </label>
 {{/hasVoltage}}
 {{#hasResistance}}
 <label class="logiclab-field">
     <span>{{#str}} prop_resistance, filter_logiclab {{/str}}</span>
-    <input type="number" step="10" min="0.1" max="10000000" class="form-control form-control-sm" data-action="prop-resistance" value="{{resistance}}" {{^canEdit}}disabled{{/canEdit}}>
+    <input type="number" step="any" min="0.1" max="10000000" class="form-control form-control-sm" data-action="prop-resistance" value="{{resistance}}" {{^canEdit}}disabled{{/canEdit}}>
 </label>
 {{/hasResistance}}
 {{#hasClosed}}
@@ -191,7 +191,7 @@
 {{#hasVf}}
 <label class="logiclab-field">
     <span>{{#str}} prop_vf, filter_logiclab {{/str}}</span>
-    <input type="number" step="0.1" min="0.1" max="10" class="form-control form-control-sm" data-action="prop-vf" value="{{vf}}" {{^canEdit}}disabled{{/canEdit}}>
+    <input type="number" step="any" min="0.1" max="10" class="form-control form-control-sm" data-action="prop-vf" value="{{vf}}" {{^canEdit}}disabled{{/canEdit}}>
 </label>
 {{/hasVf}}
 {{#pins}}

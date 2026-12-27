@@ -29,7 +29,7 @@ Any number of wires may meet at the same pin (forming one equipotential net).
 
 Validation rejects a circuit before solving with the first error found:
 - `schema`: missing or invalid `schema`, `nodes`, `wires`, or `meta.mode !== "dc"`.
-- `limit`: more than 500 nodes or 1000 wires (64 KB JSON in PHP).
+- `limit`: more than 500 nodes or 1000 wires (256 KB JSON in PHP).
 - `unknown_type`: node type is not in the table above.
 - `duplicate_id`: duplicate node id or duplicate wire id.
 - `bad_prop`: a numeric property is not finite or outside its allowed range (or `closed` is not `0`/`1`).

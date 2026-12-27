@@ -97,11 +97,11 @@ export async function init(work = {}) {
     }
     const [, {Workspace}, {validate}, {isDcCircuit, validateDc}, {autoLayout}, {attach}] = await Promise.all([
         load(),
-        import('./ui/workspace-lazy'),
-        import('./engine/circuit-lazy'),
-        import('./engine/dc-lazy'),
-        import('./ui/layout-lazy'),
-        import('./classlive-lazy'),
+        import('filter_logiclab/ui/workspace-lazy'),
+        import('filter_logiclab/engine/circuit-lazy'),
+        import('filter_logiclab/engine/dc-lazy'),
+        import('filter_logiclab/ui/layout-lazy'),
+        import('filter_logiclab/classlive-lazy'),
     ]);
     const helpers = {validate, isDcCircuit, validateDc, autoLayout};
     nodes.forEach((node) => {

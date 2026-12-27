@@ -3,6 +3,7 @@
 ## 0.5.0 - 2026-12-27
 
 - Fix: embedded DC circuits (`data-circuit`) are now validated with `validateDc` instead of failing digital `validate()` and falling back to the default preset.
+- Fix: a selected DC resistor, source or LED no longer stops the browser from sending the Moodle form around the circuit (assignment, quiz, question editing); its value was reported as invalid because of the step of the number field.
 - Faster site-wide loading: converted 8 heavy engine and UI modules (`workspace`, `dc`, `dcroute`, `analyzer`, `circuit`, `expression`, `layout`, `history`) to `-lazy` modules loaded on demand via dynamic `import()`, cutting `filter_logiclab` in `first.js` from 62.4 KB down to 6.2 KB.
 - True dark and high-contrast themes using native CSS variables (`color-scheme: dark`) instead of `filter: invert(...)`, preserving 0/1/X/Z, 7-segment and DC wire colours.
 - Compact toolbar with grouped Export/Import menu, collapsible searchable component palette, and `@media (max-width: 768px)` responsive mobile styles.
