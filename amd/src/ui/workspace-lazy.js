@@ -16,7 +16,7 @@
 /**
  * The LogicLab workspace: toolbar, palette, drawing area, properties and analysis around one circuit.
  *
- * @module     filter_logiclab/ui/workspace
+ * @module     filter_logiclab/ui/workspace-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -24,9 +24,11 @@
 import Templates from 'core/templates';
 import Notification from 'core/notification';
 import {Canvas} from './canvas-lazy';
-import {History} from './history';
+import {History} from './history-lazy';
 import {PRESETS, getPreset} from './presets-lazy';
-import {sizeOf, GRID} from './geometry-lazy';
+import {sizeOf, rotationOf, GRID} from './geometry-lazy';
+import {buildInspectorContext} from './inspector-lazy';
+import {buildAnalysisContext} from './analysis-lazy';
 import {t} from './strings-lazy';
 import {fullscreenButton} from '../fullscreen-lazy';
 import {themeButton} from '../theme-lazy';
@@ -35,12 +37,11 @@ import {toVerilog} from '../engine/verilog-lazy';
 import {Simulator} from '../engine/simulator-lazy';
 import {Waveform} from '../engine/waveform-lazy';
 import {drawTiming} from './timing-lazy';
-import {validate} from '../engine/circuit';
-import {GATES, SEQUENTIAL, pinsOf, pinWidth, busWidth} from '../engine/gates-lazy';
+import {validate} from '../engine/circuit-lazy';
+import {pinsOf, pinWidth, busWidth} from '../engine/gates-lazy';
 import {icPins} from '../engine/flatten-lazy';
 import {BUILTIN, builtinDefinition, toDefinition, loadUserIcs, saveUserIc, keyOf} from './iclib-lazy';
-import {buildTable, expressions, currentRow, karnaugh} from '../engine/analyzer';
-import {isDcCircuit, validateDc, solveDc, DC_TYPES, dcPinsOf, dcProps} from '../engine/dc';
+import {isDcCircuit, validateDc, solveDc, DC_TYPES, dcProps} from '../engine/dc-lazy';
 
 const PALETTE = [
     {key: 'inputs', types: ['INPUT', 'CLOCK', 'CONST_0', 'CONST_1', 'BUS_INPUT']},
@@ -52,6 +53,7 @@ const PALETTE = [
     {key: 'dc', types: DC_TYPES},
     {key: 'other', types: ['NOTE']},
 ];
+const OPEN_GROUPS = new Set(['inputs', 'outputs', 'gates', 'dc']);
 const DIGITAL_ONLY_ACTIONS = ['tick', 'auto-clock', 'symbols', 'step-mode', 'step-next',
     'export-verilog', 'ic-name', 'save-ic'];
 const CLOCK_HALF_PERIOD = 500;
@@ -96,8 +98,10 @@ export class Workspace {
             groups: PALETTE.map((g) => ({
                 key: g.key,
                 label: t('group_' + g.key),
+                open: OPEN_GROUPS.has(g.key),
                 types: g.types.filter((type) => this.isAllowed(type)).map((type) => ({type, label: t('type_' + type)})),
-            })).concat(this.isAllowed('SUBCIRCUIT') ? [{key: 'ic', label: t('group_ic'), types: this.icEntries()}] : [])
+            })).concat(this.isAllowed('SUBCIRCUIT')
+                ? [{key: 'ic', label: t('group_ic'), open: false, types: this.icEntries()}] : [])
                 .filter((g) => g.types.length),
             presetGroups: [...new Set(PRESETS.map((p) => p.group))].map((group) => ({
                 label: t('group_' + group),
@@ -127,6 +131,9 @@ export class Workspace {
             onSelect: (sel) => this.select(sel),
             onDelete: () => this.deleteSelection(),
             onNudge: (dx, dy) => this.nudge(dx, dy),
+            onRotate: (delta) => this.rotateSelection(delta),
+            onWaypoints: (wireId, pts, final) => this.setWireWaypoints(wireId, pts, final),
+            onResetWaypoints: (wireId) => this.resetWireWaypoints(wireId),
         });
         const frame = this.root.querySelector('.logiclab-workspace');
         this.root.querySelector('.logiclab-toolbar').append(themeButton({root: frame, label: t('toggletheme'),
@@ -135,6 +142,7 @@ export class Workspace {
             exitLabel: t('exitfullscreen'), className: 'btn btn-secondary btn-sm', onChange: () => this.canvas.fit()}));
         this.root.addEventListener('click', (e) => this.onClick(e));
         this.root.addEventListener('change', (e) => this.onChange(e));
+        this.root.addEventListener('input', (e) => this.onInput(e));
         this.root.addEventListener('keydown', (e) => this.onKey(e));
         this.structureChanged();
         this.canvas.fit();
@@ -488,6 +496,64 @@ export class Workspace {
     }
 
     /**
+     * Rotate the selected component by delta degrees (+90 or -90).
+     *
+     * @param {number} [delta=90] angle step in degrees
+     */
+    rotateSelection(delta = 90) {
+        const node = this.selection && this.selection.type === 'node' ? this.node(this.selection.id) : null;
+        if (!node || !this.editable || node.type === 'NOTE' || (node.locked && !this.lockable)) {
+            return;
+        }
+        const next = ((rotationOf(node) + delta) % 360 + 360) % 360;
+        if (next === 0) {
+            delete node.rot;
+        } else {
+            node.rot = next;
+        }
+        this.commit();
+    }
+
+    /**
+     * Update manual waypoints of a wire.
+     *
+     * @param {string} wireId wire id
+     * @param {{x: number, y: number}[]} pts waypoints
+     * @param {boolean} final true when drag ends
+     */
+    setWireWaypoints(wireId, pts, final) {
+        const wire = this.circuit.wires.find((w) => w.id === wireId);
+        if (!wire || !this.editable || (wire.locked && !this.lockable)) {
+            return;
+        }
+        if (pts && pts.length) {
+            wire.waypoints = pts;
+        } else {
+            delete wire.waypoints;
+        }
+        if (final) {
+            this.history.push(this.circuit);
+            this.renderInspector();
+        }
+        this.refresh();
+    }
+
+    /**
+     * Clear manual waypoints of a wire and return it to automatic routing.
+     *
+     * @param {string} [wireId] wire id (defaults to selected wire)
+     */
+    resetWireWaypoints(wireId) {
+        const id = wireId || (this.selection && this.selection.type === 'wire' ? this.selection.id : '');
+        const wire = this.circuit.wires.find((w) => w.id === id);
+        if (!wire || !this.editable || (wire.locked && !this.lockable) || !wire.waypoints) {
+            return;
+        }
+        delete wire.waypoints;
+        this.commit();
+    }
+
+    /**
      * Connect an output pin to an input pin; an input pin has one wire, a new one replaces the old.
      *
      * @param {string} from output pin key "node:pin"
@@ -661,7 +727,7 @@ export class Workspace {
             button.dataset.action = 'add-ic';
             button.dataset.ic = key;
             button.textContent = name;
-            group.appendChild(button);
+            (group.querySelector('.logiclab-palette-items') || group).appendChild(button);
         }
         this.regions.status.textContent = t('status_ic_saved', name);
     }
@@ -877,11 +943,52 @@ export class Workspace {
             'add-ic': () => this.addIc(button.dataset.ic),
             'save-ic': () => this.saveIc(),
             'delete': () => this.deleteSelection(),
+            'rotate': () => this.rotateSelection(90),
+            'reset-waypoints': () => this.resetWireWaypoints(),
             'toggle-wire-lock': () => this.toggleWireLock(),
         };
         if (actions[button.dataset.action]) {
             actions[button.dataset.action]();
+            const menu = button.closest('details.logiclab-menu');
+            if (menu) {
+                menu.open = false;
+            }
         }
+    }
+
+    /**
+     * Filter the component palette by search text.
+     *
+     * @param {Event} e input event
+     */
+    onInput(e) {
+        const field = e.target.closest('[data-action="palette-search"]');
+        if (!field) {
+            return;
+        }
+        const query = field.value.trim().toLowerCase();
+        const dcMode = isDcCircuit(this.circuit);
+        this.root.querySelectorAll('[data-region="palette"] [data-group]').forEach((grp) => {
+            const key = grp.dataset.group;
+            const modeHidden = dcMode ? (key !== 'dc' && key !== 'other') : (key === 'dc');
+            if (modeHidden) {
+                grp.hidden = true;
+                return;
+            }
+            let visible = 0;
+            grp.querySelectorAll('button').forEach((btn) => {
+                const hay = (btn.textContent + ' ' + (btn.dataset.type || btn.dataset.ic || '')).toLowerCase();
+                const match = query === '' || hay.includes(query);
+                btn.hidden = !match;
+                if (match) {
+                    visible++;
+                }
+            });
+            grp.hidden = visible === 0;
+            if (query !== '' && visible > 0) {
+                grp.open = true;
+            }
+        });
     }
 
     /**
@@ -1096,27 +1203,6 @@ export class Workspace {
     }
 
     /**
-     * Inspector fields of buses, ALUs, RAMs and ROMs.
-     *
-     * @param {object} node node
-     * @returns {object} template context
-     */
-    blockContext(node) {
-        const props = node.props || {};
-        const options = (values, current) => values.map((v) => ({value: v, label: String(v), selected: v === current}));
-        const busTypes = ['BUS_INPUT', 'BUS_OUTPUT', 'SPLITTER', 'MERGER', 'ALU'];
-        return {
-            hasWidth: busTypes.includes(node.type),
-            widthOptions: options(node.type === 'ALU' ? [2, 3, 4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7, 8, 12, 16], busWidth(node)),
-            hasMemory: node.type === 'RAM' || node.type === 'ROM',
-            addrOptions: options([1, 2, 3, 4], props.addrWidth || 3),
-            dataOptions: options([1, 2, 3, 4, 5, 6, 7, 8], props.dataWidth || 4),
-            hasContents: node.type === 'ROM',
-            contents: (props.contents || []).join(', '),
-        };
-    }
-
-    /**
      * Keyboard shortcuts of the workspace: undo and redo.
      *
      * @param {KeyboardEvent} e event
@@ -1135,228 +1221,22 @@ export class Workspace {
     }
 
     /**
-     * Context for the properties template.
-     *
-     * @returns {object}
-     */
-    inspectorContext() {
-        const sel = this.selection;
-        const label = (n) => t('type_' + n.type) + ' ' + (n.label || n.id);
-        const context = {
-            editable: this.editable,
-            nodes: this.circuit.nodes.map((n) => ({
-                id: n.id, label: label(n), selected: !!sel && sel.type === 'node' && sel.id === n.id,
-            })),
-            hasNode: false,
-            hasWire: false,
-        };
-        if (sel && sel.type === 'wire') {
-            const wire = this.circuit.wires.find((w) => w.id === sel.id);
-            if (wire) {
-                const name = (key) => {
-                    const n = this.node(key.split(':')[0]);
-                    return (n.label || n.id) + ' (' + key.split(':')[1] + ')';
-                };
-                context.hasWire = true;
-                context.wireText = t('wire_selected', {from: name(wire.from), to: name(wire.to)});
-                context.wireLocked = !!wire.locked;
-                context.wireLockable = this.lockable;
-                context.wireCanDelete = this.editable && (!wire.locked || this.lockable);
-            }
-        } else if (sel) {
-            const node = this.node(sel.id);
-            if (node) {
-                context.hasNode = true;
-                context.node = this.nodeContext(node);
-            }
-        }
-        return context;
-    }
-
-    /**
-     * Inspector fields specific to LogicLab DC components.
-     *
-     * @param {object} node circuit node
-     * @returns {object}
-     */
-    dcNodeContext(node) {
-        const dcp = DC_TYPES.includes(node.type) ? dcProps(node) : {};
-        return {
-            hasVoltage: node.type === 'DC_SOURCE',
-            voltage: dcp.voltage || 5,
-            hasResistance: node.type === 'DC_RESISTOR',
-            resistance: dcp.resistance || 1000,
-            hasClosed: node.type === 'DC_SWITCH',
-            closedOptions: [
-                {value: 1, label: t('switch_closed'), selected: dcp.closed === 1},
-                {value: 0, label: t('switch_open'), selected: dcp.closed === 0},
-            ],
-            hasVf: node.type === 'DC_LED',
-            vf: dcp.vf || 2,
-        };
-    }
-
-    /**
-     * Pin connection dropdowns for the selected node (digital or DC).
-     *
-     * @param {object} node circuit node
-     * @param {boolean} dcMode true in LogicLab DC mode
-     * @returns {object[]}
-     */
-    pinSelectsContext(node, dcMode) {
-        if (!this.editable) {
-            return [];
-        }
-        const sources = [];
-        this.circuit.nodes.forEach((n) => {
-            let list = [];
-            if (dcMode) {
-                list = dcPinsOf(n) || [];
-            } else if (pinsOf(n)) {
-                list = pinsOf(n).outputs;
-            }
-            list.forEach((pin) => {
-                const width = dcMode ? 1 : pinWidth(n, pin);
-                sources.push({value: n.id + ':' + pin, label: (n.label || n.id) + ' (' + pin + ')', width});
-            });
-        });
-        if (dcMode) {
-            return (dcPinsOf(node) || []).map((name) => {
-                const key = node.id + ':' + name;
-                const wire = this.circuit.wires.find((w) => w.from === key || w.to === key);
-                let peer = '';
-                if (wire) {
-                    peer = wire.from === key ? wire.to : wire.from;
-                }
-                return {
-                    name,
-                    fixed: false,
-                    text: t('connect_pin', name),
-                    options: [{value: '', label: t('unconnected'), selected: !peer}].concat(
-                        sources.filter((s) => s.value !== key)
-                            .map((s) => ({value: s.value, label: s.label, selected: s.value === peer}))),
-                };
-            });
-        }
-        const pins = pinsOf(node);
-        const wired = new Map(this.circuit.wires.map((w) => [w.to, w.from]));
-        return pins ? pins.inputs.map((name) => ({
-            name,
-            fixed: this.circuit.wires.some((w) => w.to === node.id + ':' + name && w.locked) && !this.lockable,
-            text: t('connect_pin', name),
-            options: [{value: '', label: t('unconnected'), selected: !wired.has(node.id + ':' + name)}].concat(
-                sources.filter((s) => s.width === pinWidth(node, name))
-                    .map((s) => ({value: s.value, label: s.label, selected: wired.get(node.id + ':' + name) === s.value}))),
-        })) : [];
-    }
-
-    /**
-     * Properties of one node for the template.
-     *
-     * @param {object} node circuit node
-     * @returns {object}
-     */
-    nodeContext(node) {
-        const dcMode = isDcCircuit(this.circuit);
-        const init = node.props && node.props.init !== undefined ? String(node.props.init) : '';
-        const count = (node.props && node.props.inputs) || 2;
-        const value = node.props && node.props.value ? 1 : 0;
-        return {
-            id: node.id,
-            typeLabel: t('type_' + node.type),
-            label: node.label || '',
-            locked: !!node.locked,
-            canEdit: this.editable && (!node.locked || this.lockable),
-            lockable: this.lockable,
-            hasLabel: !['CONST_0', 'CONST_1', 'DC_GROUND'].includes(node.type),
-            hasValue: node.type === 'INPUT' || node.type === 'CLOCK',
-            valueOptions: [0, 1].map((v) => ({value: v, label: String(v), selected: v === value})),
-            hasCount: GATES.includes(node.type) || node.type === 'JUNCTION',
-            countOptions: (node.type === 'JUNCTION' ? [2, 3, 4, 5, 6, 8] : [2, 3, 4]).map(
-                (v) => ({value: v, label: String(v), selected: v === count})),
-            ...this.blockContext(node),
-            hasBusValue: node.type === 'BUS_INPUT',
-            busValue: (node.props && node.props.value) || 0,
-            busMax: Math.pow(2, busWidth(node)) - 1,
-            hasInit: SEQUENTIAL.includes(node.type),
-            initOptions: [{value: '', label: t('init_unknown'), selected: init === ''}].concat(
-                ['0', '1'].map((v) => ({value: v, label: v, selected: v === init}))),
-            ...this.dcNodeContext(node),
-            pins: this.pinSelectsContext(node, dcMode),
-        };
-    }
-
-    /**
      * Render the properties panel.
      */
     renderInspector() {
         const token = ++this.token.inspector;
-        Templates.renderForPromise('filter_logiclab/inspector', this.inspectorContext()).then(({html, js}) => {
+        const context = buildInspectorContext({
+            circuit: this.circuit,
+            selection: this.selection,
+            editable: this.editable,
+            lockable: this.lockable,
+        });
+        Templates.renderForPromise('filter_logiclab/inspector', context).then(({html, js}) => {
             if (token === this.token.inspector) {
                 Templates.replaceNodeContents(this.regions.inspector, html, js);
             }
             return;
         }).catch(Notification.exception);
-    }
-
-    /**
-     * Context for the analysis template.
-     *
-     * @returns {object}
-     */
-    analysisContext() {
-        if (isDcCircuit(this.circuit)) {
-            if (!this.dcResult || this.dcResult.status !== 'ok') {
-                return {hasTable: false, hasDcTable: false, message: this.statusText(true)};
-            }
-            const fmtI = (a) => (Math.abs(a) < 1 && Math.abs(a) >= 0.0001 ?
-                Number((a * 1000).toFixed(2)) + ' mA' : Number(a.toFixed(3)) + ' A');
-            const dcRows = this.circuit.nodes.filter((n) => DC_TYPES.includes(n.type) && n.type !== 'DC_GROUND').map((n) => {
-                const v = this.dcResult.voltages[n.id] || 0;
-                const cur = this.dcResult.currents[n.id] || 0;
-                let state = '';
-                let warn = false;
-                if (n.type === 'DC_LED' && this.dcResult.leds[n.id]) {
-                    const info = this.dcResult.leds[n.id];
-                    warn = info.overcurrent;
-                    state = info.overcurrent ? t('dc_led_overcurrent') : t(info.lit ? 'dc_led_lit' : 'dc_led_off');
-                } else if (n.type === 'DC_SWITCH') {
-                    state = t(dcProps(n).closed === 1 ? 'switch_closed' : 'switch_open');
-                }
-                return {
-                    label: n.label || n.id,
-                    voltage: Number(v.toFixed(3)) + ' V',
-                    current: fmtI(cur),
-                    state,
-                    warn,
-                };
-            });
-            return {hasTable: false, hasDcTable: dcRows.length > 0, dcRows, message: ''};
-        }
-        const table = buildTable(this.circuit);
-        if (!table) {
-            const sequential = this.circuit.nodes.some((n) => SEQUENTIAL.includes(n.type));
-            return {hasTable: false, hasDcTable: false, message: t(sequential ? 'no_table_sequential' : 'no_table_inputs')};
-        }
-        const bits = table.inputs.map((i) => (this.node(i.id).props && this.node(i.id).props.value ? 1 : 0));
-        const current = currentRow(table, bits);
-        const column = Math.min(this.exprOutput, table.outputs.length - 1);
-        const expr = expressions(table, column);
-        return {
-            hasTable: true,
-            inputs: table.inputs,
-            outputs: table.outputs,
-            rows: table.rows.map((row, i) => ({
-                current: i === current,
-                bits: row.bits.map((v) => ({v})),
-                outs: row.outs.map((v) => ({v})),
-            })),
-            outputOptions: table.outputs.map((o, i) => ({value: i, label: o.label, selected: i === column})),
-            sop: expr.sop,
-            pos: expr.pos,
-            minimal: expr.minimal,
-            kmap: karnaugh(table, column),
-        };
     }
 
     /**
@@ -1367,7 +1247,13 @@ export class Workspace {
             return;
         }
         const token = ++this.token.analysis;
-        Templates.renderForPromise('filter_logiclab/analysis', this.analysisContext()).then(({html, js}) => {
+        const context = buildAnalysisContext({
+            circuit: this.circuit,
+            dcResult: this.dcResult,
+            exprOutput: this.exprOutput,
+            statusText: this.statusText(true),
+        });
+        Templates.renderForPromise('filter_logiclab/analysis', context).then(({html, js}) => {
             if (token === this.token.analysis) {
                 Templates.replaceNodeContents(this.regions.analysis, html, js);
             }

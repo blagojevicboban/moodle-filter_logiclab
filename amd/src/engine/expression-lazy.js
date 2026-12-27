@@ -20,7 +20,7 @@
  * Precedence NOT, AND, XOR, OR. Statements are separated by ";" or a new line. Mirrors
  * qtype_logiclab\local\expression in PHP.
  *
- * @module     filter_logiclab/engine/expression
+ * @module     filter_logiclab/engine/expression-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

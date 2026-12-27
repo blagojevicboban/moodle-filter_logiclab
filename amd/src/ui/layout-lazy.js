@@ -16,7 +16,7 @@
 /**
  * Automatic layered layout used by the presets (sources left, outputs right).
  *
- * @module     filter_logiclab/ui/layout
+ * @module     filter_logiclab/ui/layout-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

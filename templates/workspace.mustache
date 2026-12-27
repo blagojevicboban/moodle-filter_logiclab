@@ -27,9 +27,9 @@
         "showPresets": true,
         "uniq": "x1y2z3",
         "groups": [
-            {"key": "inputs", "label": "Inputs", "types": [
+            {"key": "inputs", "label": "Inputs", "open": true, "types": [
                 {"type": "INPUT", "label": "Input switch"}, {"type": "CLOCK", "label": "Clock"}]},
-            {"key": "gates", "label": "Gates", "types": [
+            {"key": "gates", "label": "Gates", "open": true, "types": [
                 {"type": "AND", "label": "AND gate"}, {"type": "OR", "label": "OR gate"}]}
         ],
         "presetGroups": [
@@ -68,11 +68,16 @@
         <button type="button" class="btn btn-secondary btn-sm" data-action="step-next" hidden>{{#str}} step_next, filter_logiclab {{/str}}</button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="reset">{{#str}} reset, filter_logiclab {{/str}}</button>
         {{#editable}}
-        <button type="button" class="btn btn-secondary btn-sm" data-action="export">{{#str}} export, filter_logiclab {{/str}}</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-action="export-svg">{{#str}} export_svg, filter_logiclab {{/str}}</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-action="export-png">{{#str}} export_png, filter_logiclab {{/str}}</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-action="export-verilog">{{#str}} export_verilog, filter_logiclab {{/str}}</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-action="import">{{#str}} import, filter_logiclab {{/str}}</button>
+        <details class="logiclab-menu">
+            <summary class="btn btn-secondary btn-sm">{{#str}} export_menu, filter_logiclab {{/str}}</summary>
+            <div class="logiclab-menu-list">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="export">{{#str}} export, filter_logiclab {{/str}}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="export-svg">{{#str}} export_svg, filter_logiclab {{/str}}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="export-png">{{#str}} export_png, filter_logiclab {{/str}}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="export-verilog">{{#str}} export_verilog, filter_logiclab {{/str}}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="import">{{#str}} import, filter_logiclab {{/str}}</button>
+            </div>
+        </details>
         <input type="file" accept=".json,application/json" data-action="import-file" hidden>
         <input type="text" class="form-control form-control-sm logiclab-ic-name" data-action="ic-name" maxlength="40"
             aria-label="{{#str}} ic_name, filter_logiclab {{/str}}" placeholder="{{#str}} ic_name, filter_logiclab {{/str}}">
@@ -82,14 +87,18 @@
     <div class="logiclab-body">
         {{#editable}}
         <div class="logiclab-palette" data-region="palette" role="group" aria-label="{{#str}} palette, filter_logiclab {{/str}}">
+            <input type="search" class="form-control form-control-sm logiclab-palette-search" data-action="palette-search"
+                aria-label="{{#str}} palette_search, filter_logiclab {{/str}}" placeholder="{{#str}} palette_search, filter_logiclab {{/str}}">
             {{#groups}}
-            <div class="logiclab-palette-group" data-group="{{key}}">
-                <div class="logiclab-palette-title">{{label}}</div>
-                {{#types}}
-                {{#ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add-ic" data-ic="{{type}}">{{label}}</button>{{/ic}}
-                {{^ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add" data-type="{{type}}">{{label}}</button>{{/ic}}
-                {{/types}}
-            </div>
+            <details class="logiclab-palette-group" data-group="{{key}}"{{#open}} open{{/open}}>
+                <summary class="logiclab-palette-title">{{label}}</summary>
+                <div class="logiclab-palette-items">
+                    {{#types}}
+                    {{#ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add-ic" data-ic="{{type}}">{{label}}</button>{{/ic}}
+                    {{^ic}}<button type="button" class="btn btn-outline-secondary btn-sm" data-action="add" data-type="{{type}}">{{label}}</button>{{/ic}}
+                    {{/types}}
+                </div>
+            </details>
             {{/groups}}
         </div>
         {{/editable}}

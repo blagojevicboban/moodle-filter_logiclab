@@ -16,7 +16,7 @@
 /**
  * Undo and redo by snapshots of the circuit JSON.
  *
- * @module     filter_logiclab/ui/history
+ * @module     filter_logiclab/ui/history-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

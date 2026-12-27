@@ -27,7 +27,7 @@ import assert from 'node:assert/strict';
 import {getPreset} from '../../amd/src/ui/presets-lazy.js';
 import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
 import {runCase} from '../../amd/src/engine/runner-lazy.js';
-import {validate} from '../../amd/src/engine/circuit.js';
+import {validate} from '../../amd/src/engine/circuit-lazy.js';
 import {toVerilog} from '../../amd/src/engine/verilog-lazy.js';
 import {toDefinition} from '../../amd/src/ui/icdef-lazy.js';
 

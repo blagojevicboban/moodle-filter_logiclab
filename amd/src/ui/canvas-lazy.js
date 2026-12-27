@@ -22,10 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {sizeOf, pinPositions, outline, iecOutline, GRID} from './geometry-lazy';
-import {routeAll, junctionDots, pinDirection, dcNets} from './dcroute';
+import {sizeOf, baseSizeOf, rotationOf, pinPositions, outline, iecOutline, waypointPath, GRID} from './geometry-lazy';
+import {routeAll, junctionDots, pinDirection, dcNets} from './dcroute-lazy';
 import {SEQUENTIAL} from '../engine/gates-lazy';
-import {isDcCircuit, DC_TYPES, dcProps} from '../engine/dc';
+import {isDcCircuit, DC_TYPES, dcProps} from '../engine/dc-lazy';
 import {t} from './strings-lazy';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -154,6 +154,12 @@ export class Canvas {
         this.svg.addEventListener('pointermove', (e) => this.move(e));
         this.svg.addEventListener('pointerup', (e) => this.up(e));
         this.svg.addEventListener('pointercancel', () => this.cancel());
+        this.svg.addEventListener('dblclick', (e) => {
+            const wireEl = e.target.closest('[data-wire]');
+            if (wireEl && this.options.editable && this.options.onResetWaypoints) {
+                this.options.onResetWaypoints(wireEl.dataset.wire);
+            }
+        });
         this.svg.addEventListener('wheel', (e) => {
             e.preventDefault();
             const p = this.localPoint(e);
@@ -303,10 +309,12 @@ export class Canvas {
             const [toId, toPin] = wire.to.split(':');
             const from = byId.get(fromId);
             const to = byId.get(toId);
-            const a = this.pinPoint(from, dcMode ? 'dc' : 'outputs', fromPin);
-            const b = this.pinPoint(to, dcMode ? 'dc' : 'inputs', toPin);
-            const da = dcMode ? pinDirection(pinPositions(from).dc[fromPin], sizeOf(from)) : {dx: 1, dy: 0};
-            const db = dcMode ? pinDirection(pinPositions(to).dc[toPin], sizeOf(to)) : {dx: -1, dy: 0};
+            const fromDir = dcMode ? 'dc' : 'outputs';
+            const toDir = dcMode ? 'dc' : 'inputs';
+            const a = this.pinPoint(from, fromDir, fromPin);
+            const b = this.pinPoint(to, toDir, toPin);
+            const da = pinDirection(pinPositions(from)[fromDir][fromPin], sizeOf(from));
+            const db = pinDirection(pinPositions(to)[toDir][toPin], sizeOf(to));
             return {a: {...a, ...da}, b: {...b, ...db}, net: dcMode ? nets.get(wire.from) : wire.from};
         });
         const routed = routeAll(wireInputs, obstacles, true);
@@ -324,12 +332,19 @@ export class Canvas {
             const state = wireClass(wire, dcMode, v, dcResult);
             classOfNet.set(wireInputs[i].net, state);
             const cls = 'logiclab-wire ' + state;
-            svgEl('path', {'d': routed.drawn[i], 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),
+            const hasWp = Array.isArray(wire.waypoints) && wire.waypoints.length > 0;
+            const wp = hasWp ? waypointPath(wireInputs[i].a, wire.waypoints, wireInputs[i].b) : null;
+            const drawnD = wp ? wp.d : routed.drawn[i];
+            const hitD = wp ? wp.d : routed.paths[i];
+            svgEl('path', {'d': drawnD, 'class': cls + (selected ? ' selected' : '') + (wire.locked ? ' locked' : ''),
                 'aria-hidden': 'true'}, wires);
-            const hit = svgEl('path', {'d': routed.paths[i], 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
+            const hit = svgEl('path', {'d': hitD, 'class': 'logiclab-wire-hit', 'data-wire': wire.id}, wires);
             const title = svgEl('title', {}, hit);
             const shown = wireShownValue(wire, dcMode, v, dcResult);
             title.textContent = t('wire_aria', {from: from.label || from.id, to: to.label || to.id, value: shown});
+            if (selected && this.options.editable && (!wire.locked || this.options.lockable === true)) {
+                this.drawWireHandles(wires, wire, wireInputs[i].a, wireInputs[i].b);
+            }
         });
         junctionDots(routed.segments).forEach((dot) => {
             svgEl('circle', {
@@ -360,11 +375,58 @@ export class Canvas {
         const value = this.nodeValue(node, pins, valueOf, inputValue);
         g.setAttribute('role', 'img');
         g.setAttribute('aria-label', t('node_aria', {type: t('type_' + node.type), label: node.label || node.id, value}));
-        this.drawBody(g, node, value, inputValue);
+        const rot = rotationOf(node);
+        let bodyGroup = g;
+        if (rot) {
+            const {w: bw, h: bh} = baseSizeOf(node);
+            let tr = `translate(${bw},${bh}) rotate(180)`;
+            if (rot === 90) {
+                tr = `translate(${bh},0) rotate(90)`;
+            } else if (rot === 270) {
+                tr = `translate(0,${bw}) rotate(270)`;
+            }
+            bodyGroup = svgEl('g', {'class': 'logiclab-body-rot', 'transform': tr}, g);
+        }
+        this.drawBody(bodyGroup, node, value, inputValue);
+        if (rot) {
+            bodyGroup.querySelectorAll('text').forEach((el) => {
+                const tx = el.getAttribute('x') || '0';
+                const ty = el.getAttribute('y') || '0';
+                el.setAttribute('transform', `rotate(${-rot} ${tx} ${ty})`);
+            });
+        }
         if (node.type !== 'NOTE' && node.label) {
             this.text(g, sizeOf(node).w / 2, -6, node.label, 'logiclab-label');
         }
         this.drawPins(g, node, pins, valueOf, inputValue);
+    }
+
+    /**
+     * Draw draggable waypoint handles on a selected wire.
+     *
+     * @param {Element} parent wire group
+     * @param {object} wire wire object
+     * @param {{x: number, y: number}} a start pin
+     * @param {{x: number, y: number}} b end pin
+     */
+    drawWireHandles(parent, wire, a, b) {
+        const wps = Array.isArray(wire.waypoints) ? wire.waypoints : [];
+        wps.forEach((pt, idx) => {
+            svgEl('circle', {
+                cx: pt.x, cy: pt.y, r: 5,
+                'class': 'logiclab-wp-handle',
+                'data-wp-wire': wire.id,
+                'data-wp-idx': idx,
+            }, parent);
+        });
+        const midA = wps.length ? wps[wps.length - 1] : a;
+        const mx = Math.round(((midA.x + b.x) / 2) / GRID) * GRID;
+        const my = Math.round(((midA.y + b.y) / 2) / GRID) * GRID;
+        svgEl('circle', {
+            cx: mx, cy: my, r: 5,
+            'class': 'logiclab-wp-add',
+            'data-wp-add': wire.id,
+        }, parent);
     }
 
     /**
@@ -419,7 +481,7 @@ export class Canvas {
             this.drawDcBody(g, node);
             return;
         }
-        const {w, h} = sizeOf(node);
+        const {w, h} = baseSizeOf(node);
         const symbol = this.iec ? iecOutline(node) : outline(node);
         if (symbol) {
             symbol.paths.forEach((d) => svgEl('path', {'d': d, 'class': 'logiclab-body'}, g));
@@ -457,7 +519,7 @@ export class Canvas {
      * @param {object} node circuit node
      */
     drawBlock(g, node) {
-        const {w, h} = sizeOf(node);
+        const {w, h} = baseSizeOf(node);
         if (['ALU', 'RAM', 'ROM'].includes(node.type)) {
             const p = node.props || {};
             const size = node.type === 'ALU' ? (p.width || 4) + ' bit' :
@@ -482,7 +544,7 @@ export class Canvas {
      * @param {Map<string, (number|string)>} inputValue value arriving at each wired input pin
      */
     drawDisplay(g, node, inputValue) {
-        const {w, h} = sizeOf(node);
+        const {w, h} = baseSizeOf(node);
         svgEl('rect', {'width': w, 'height': h, 'rx': 4, 'class': 'logiclab-body display'}, g);
         const segments = {
             a: [28, 16, 24, 6], b: [54, 24, 6, 36], c: [54, 74, 6, 36], d: [28, 112, 24, 6],
@@ -502,7 +564,7 @@ export class Canvas {
      * @param {object} node circuit node
      */
     drawDcBody(g, node) {
-        const {w, h} = sizeOf(node);
+        const {w, h} = baseSizeOf(node);
         const ok = this.dcResult && this.dcResult.status === 'ok';
         const p = dcProps(node);
         if (node.type === 'DC_GROUND') {
@@ -646,11 +708,25 @@ export class Canvas {
             return;
         }
         this.host.focus({preventScroll: true});
+        const wpHandle = e.target.closest('[data-wp-wire]');
+        const wpAdd = e.target.closest('[data-wp-add]');
         const pin = e.target.closest('[data-pin]');
         const nodeEl = e.target.closest('[data-node]');
         const wireEl = e.target.closest('[data-wire]');
         this.svg.setPointerCapture(e.pointerId);
-        if (pin && this.options.editable) {
+        if (wpHandle && this.options.editable) {
+            this.drag = {kind: 'waypoint', wireId: wpHandle.dataset.wpWire, idx: Number(wpHandle.dataset.wpIdx)};
+        } else if (wpAdd && this.options.editable) {
+            const wire = this.circuit.wires.find((w) => w.id === wpAdd.dataset.wpAdd);
+            const pts = Array.isArray(wire && wire.waypoints) ? wire.waypoints.map((pt) => ({...pt})) : [];
+            const p = this.modelPoint(e);
+            pts.push({x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID});
+            const idx = pts.length - 1;
+            if (this.options.onWaypoints) {
+                this.options.onWaypoints(wpAdd.dataset.wpAdd, pts, false);
+            }
+            this.drag = {kind: 'waypoint', wireId: wpAdd.dataset.wpAdd, idx};
+        } else if (pin && this.options.editable) {
             this.drag = {kind: 'wire', node: pin.dataset.node, pin: pin.dataset.pin, dir: pin.dataset.dir};
             this.options.onSelect({type: 'node', id: pin.dataset.node});
         } else if (nodeEl) {
@@ -693,6 +769,17 @@ export class Canvas {
                 d.moved = true;
                 this.options.onMove(d.id, x, y, false);
             }
+        } else if (d.kind === 'waypoint') {
+            const wire = this.circuit.wires.find((w) => w.id === d.wireId);
+            if (wire && Array.isArray(wire.waypoints) && wire.waypoints[d.idx] && this.options.onWaypoints) {
+                const p = this.modelPoint(e);
+                const x = Math.round(p.x / GRID) * GRID;
+                const y = Math.round(p.y / GRID) * GRID;
+                if (x !== wire.waypoints[d.idx].x || y !== wire.waypoints[d.idx].y) {
+                    const next = wire.waypoints.map((pt, i) => (i === d.idx ? {x, y} : {...pt}));
+                    this.options.onWaypoints(d.wireId, next, false);
+                }
+            }
         } else if (d.kind === 'wire') {
             const node = this.circuit.nodes.find((n) => n.id === d.node);
             let dir = 'inputs';
@@ -725,21 +812,37 @@ export class Canvas {
             } else if (SWITCHES.includes(node.type)) {
                 this.options.onToggle(d.id);
             }
-        } else if (d.kind === 'wire') {
-            this.temp.setAttribute('d', '');
-            const target = document.elementFromPoint(e.clientX, e.clientY);
-            const pin = target && target.closest ? target.closest('[data-pin]') : null;
-            if (pin && d.dir === 'dc' && pin.dataset.dir === 'dc') {
-                const mine = d.node + ':' + d.pin;
-                const other = pin.dataset.node + ':' + pin.dataset.pin;
-                if (mine !== other) {
-                    this.options.onConnect(mine, other);
-                }
-            } else if (pin && pin.dataset.dir !== d.dir && d.dir !== 'dc' && pin.dataset.dir !== 'dc') {
-                const mine = d.node + ':' + d.pin;
-                const other = pin.dataset.node + ':' + pin.dataset.pin;
-                this.options.onConnect(d.dir === 'out' ? mine : other, d.dir === 'out' ? other : mine);
+        } else if (d.kind === 'waypoint') {
+            const wire = this.circuit.wires.find((w) => w.id === d.wireId);
+            if (wire && Array.isArray(wire.waypoints) && this.options.onWaypoints) {
+                this.options.onWaypoints(d.wireId, wire.waypoints, true);
             }
+        } else if (d.kind === 'wire') {
+            this.finishWire(e, d);
+        }
+    }
+
+    /**
+     * Finish a wire drag by connecting two compatible pins.
+     *
+     * @param {PointerEvent} e event
+     * @param {object} d drag descriptor
+     */
+    finishWire(e, d) {
+        this.temp.setAttribute('d', '');
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        const pin = target && target.closest ? target.closest('[data-pin]') : null;
+        if (!pin) {
+            return;
+        }
+        const mine = d.node + ':' + d.pin;
+        const other = pin.dataset.node + ':' + pin.dataset.pin;
+        if (d.dir === 'dc' && pin.dataset.dir === 'dc') {
+            if (mine !== other) {
+                this.options.onConnect(mine, other);
+            }
+        } else if (pin.dataset.dir !== d.dir && d.dir !== 'dc' && pin.dataset.dir !== 'dc') {
+            this.options.onConnect(d.dir === 'out' ? mine : other, d.dir === 'out' ? other : mine);
         }
     }
 
@@ -766,6 +869,11 @@ export class Canvas {
         if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();
             this.options.onDelete();
+        } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            if (this.options.onRotate) {
+                this.options.onRotate(e.shiftKey ? -90 : 90);
+            }
         } else if (arrows[e.key]) {
             e.preventDefault();
             this.options.onNudge(arrows[e.key][0] * GRID, arrows[e.key][1] * GRID);

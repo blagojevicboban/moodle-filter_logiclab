@@ -19,7 +19,7 @@
  * component bodies, through the pin stubs and half way between them) finds the cheapest path: length plus penalties for
  * bends, for crossing a component body, and for crossing or covering a wire of another net.
  *
- * @module     filter_logiclab/ui/dcroute
+ * @module     filter_logiclab/ui/dcroute-lazy
  * @copyright  2026 Boban BlagojeviÄ‡
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

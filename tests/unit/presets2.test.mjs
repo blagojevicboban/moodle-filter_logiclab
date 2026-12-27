@@ -24,10 +24,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS, getPreset} from '../../amd/src/ui/presets-lazy.js';
-import {validate, analyse} from '../../amd/src/engine/circuit.js';
-import {isDcCircuit, validateDc, solveDc} from '../../amd/src/engine/dc.js';
+import {validate, analyse} from '../../amd/src/engine/circuit-lazy.js';
+import {isDcCircuit, validateDc, solveDc} from '../../amd/src/engine/dc-lazy.js';
 import {runCase} from '../../amd/src/engine/runner-lazy.js';
-import {buildTable} from '../../amd/src/engine/analyzer.js';
+import {buildTable} from '../../amd/src/engine/analyzer-lazy.js';
 import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
 import {STR} from '../../amd/src/ui/strings-lazy.js';
 

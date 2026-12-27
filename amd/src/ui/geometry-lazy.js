@@ -23,7 +23,7 @@
 
 import {pinsOf, GATES, UNARY, SEQUENTIAL} from '../engine/gates-lazy';
 import {MACRO_TYPES} from '../engine/macros-lazy';
-import {DC_TYPES, dcPinsOf} from '../engine/dc';
+import {DC_TYPES, dcPinsOf} from '../engine/dc-lazy';
 
 export const GRID = 20;
 const INVERTING = ['NAND', 'NOR', 'XNOR', 'NOT'];
@@ -40,12 +40,46 @@ const DC_SIZES = {
 };
 
 /**
- * Size of a node in grid units of pixels.
+ * Normalised rotation angle of a node in degrees: 0, 90, 180 or 270.
+ *
+ * @param {object} node circuit node
+ * @returns {number}
+ */
+export function rotationOf(node) {
+    const raw = Number(node && node.rot) || 0;
+    const norm = ((Math.round(raw / 90) * 90) % 360 + 360) % 360;
+    return norm;
+}
+
+/**
+ * Rotate a point inside an unrotated (bw x bh) box by 0, 90, 180 or 270 degrees clockwise.
+ *
+ * @param {{x: number, y: number}} p point in unrotated local coordinates
+ * @param {number} bw unrotated width
+ * @param {number} bh unrotated height
+ * @param {number} rot rotation in degrees (0, 90, 180, 270)
+ * @returns {{x: number, y: number}}
+ */
+export function rotatePoint(p, bw, bh, rot) {
+    if (rot === 90) {
+        return {x: bh - p.y, y: p.x};
+    }
+    if (rot === 180) {
+        return {x: bw - p.x, y: bh - p.y};
+    }
+    if (rot === 270) {
+        return {x: p.y, y: bw - p.x};
+    }
+    return {x: p.x, y: p.y};
+}
+
+/**
+ * Unrotated size of a node in pixels.
  *
  * @param {object} node circuit node
  * @returns {{w: number, h: number}}
  */
-export function sizeOf(node) {
+export function baseSizeOf(node) {
     const t = node.type;
     if (DC_SIZES[t]) {
         return DC_SIZES[t];
@@ -82,14 +116,37 @@ export function sizeOf(node) {
 }
 
 /**
- * Pin positions relative to the node origin.
+ * Size of a node in grid units of pixels (swaps width and height for 90 and 270 degree rotations).
+ *
+ * @param {object} node circuit node
+ * @returns {{w: number, h: number}}
+ */
+export function sizeOf(node) {
+    const {w, h} = baseSizeOf(node);
+    const rot = rotationOf(node);
+    return (rot === 90 || rot === 270) ? {w: h, h: w} : {w, h};
+}
+
+/**
+ * Pin positions relative to the node origin, accounting for node rotation.
  *
  * @param {object} node circuit node
  * @returns {{inputs: object, outputs: object, dc?: object}} maps from pin name to {x, y}
  */
 export function pinPositions(node) {
+    const {w, h} = baseSizeOf(node);
+    const rot = rotationOf(node);
+    const mapPins = (dict) => {
+        if (!rot) {
+            return dict;
+        }
+        const out = {};
+        Object.keys(dict).forEach((k) => {
+            out[k] = rotatePoint(dict[k], w, h, rot);
+        });
+        return out;
+    };
     if (DC_TYPES.includes(node.type)) {
-        const {w, h} = sizeOf(node);
         const names = dcPinsOf(node) || [];
         const dc = {};
         if (node.type === 'DC_GROUND') {
@@ -98,14 +155,13 @@ export function pinPositions(node) {
             dc[names[0]] = {x: 0, y: h / 2};
             dc[names[1]] = {x: w, y: h / 2};
         }
-        return {inputs: {}, outputs: {}, dc};
+        return {inputs: {}, outputs: {}, dc: mapPins(dc)};
     }
     const pins = pinsOf(node);
     const result = {inputs: {}, outputs: {}};
     if (!pins) {
         return result;
     }
-    const {w, h} = sizeOf(node);
     const spread = (names, x, step) => {
         const out = {};
         names.forEach((name, i) => {
@@ -119,6 +175,8 @@ export function pinPositions(node) {
         result.outputs.Q.y = h / 2 - 10;
         result.outputs.QN.y = h / 2 + 10;
     }
+    result.inputs = mapPins(result.inputs);
+    result.outputs = mapPins(result.outputs);
     return result;
 }
 
@@ -133,7 +191,7 @@ export function outline(node) {
     if (!GATES.includes(t) && !UNARY.includes(t) && t !== 'TRISTATE') {
         return null;
     }
-    const {w, h} = sizeOf(node);
+    const {w, h} = baseSizeOf(node);
     const inverting = INVERTING.includes(t);
     const bw = inverting ? w - BUBBLE : w;
     const bubble = inverting ? {cx: bw + BUBBLE / 2, cy: h / 2, r: BUBBLE / 2} : null;
@@ -169,7 +227,7 @@ export function iecOutline(node) {
     if (!IEC_LABEL[t]) {
         return null;
     }
-    const {w, h} = sizeOf(node);
+    const {w, h} = baseSizeOf(node);
     const inverting = INVERTING.includes(t);
     const bw = inverting ? w - BUBBLE : w;
     return {
@@ -211,4 +269,29 @@ export function routeWire(a, b, laneNo, bottom) {
     }
     const channel = bottom + 16 + laneNo * 4;
     return `M${a.x},${a.y} H${a.x + 12 + laneNo * 2} V${channel} H${b.x - 12 - laneNo * 2} V${b.y} H${b.x}`;
+}
+
+/**
+ * Build an orthogonal SVG path from pin a through manual waypoints to pin b.
+ *
+ * @param {{x: number, y: number}} a start pin
+ * @param {{x: number, y: number}[]} waypoints intermediate bends
+ * @param {{x: number, y: number}} b end pin
+ * @returns {{d: string, points: {x: number, y: number}[]}}
+ */
+export function waypointPath(a, waypoints, b) {
+    const raw = [a, ...waypoints, b];
+    const points = [raw[0]];
+    for (let i = 1; i < raw.length; i++) {
+        const prev = points[points.length - 1];
+        const next = raw[i];
+        if (prev.x !== next.x && prev.y !== next.y) {
+            points.push({x: next.x, y: prev.y});
+        }
+        if (prev.x !== next.x || prev.y !== next.y) {
+            points.push(next);
+        }
+    }
+    const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+    return {d, points};
 }

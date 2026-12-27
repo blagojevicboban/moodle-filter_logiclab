@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildTable, expressions, minimize, currentRow, karnaugh} from '../../amd/src/engine/analyzer.js';
+import {buildTable, expressions, minimize, currentRow, karnaugh} from '../../amd/src/engine/analyzer-lazy.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'golden');
 const load = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).circuit;

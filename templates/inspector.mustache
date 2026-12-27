@@ -32,6 +32,7 @@
         "wireText": "",
         "wireLocked": false,
         "wireLockable": false,
+        "wireHasWaypoints": false,
         "wireCanDelete": false,
         "node": {
             "id": "a",
@@ -39,6 +40,7 @@
             "label": "A",
             "locked": false,
             "canEdit": true,
+            "canRotate": true,
             "lockable": false,
             "hasLabel": true,
             "hasValue": true,
@@ -85,6 +87,9 @@
 {{#wireLockable}}
 <button type="button" class="btn btn-outline-secondary btn-sm" data-action="toggle-wire-lock">{{#str}} wire_lock, filter_logiclab {{/str}}</button>
 {{/wireLockable}}
+{{#wireHasWaypoints}}
+<button type="button" class="btn btn-outline-secondary btn-sm" data-action="reset-waypoints">{{#str}} wire_auto_route, filter_logiclab {{/str}}</button>
+{{/wireHasWaypoints}}
 {{#wireCanDelete}}
 <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete">{{#str}} delete, filter_logiclab {{/str}}</button>
 {{/wireCanDelete}}
@@ -197,6 +202,9 @@
     </select>
 </label>
 {{/pins}}
+{{#canRotate}}
+<button type="button" class="btn btn-outline-secondary btn-sm" data-action="rotate">{{#str}} rotate, filter_logiclab {{/str}}</button>
+{{/canRotate}}
 {{#canEdit}}
 <button type="button" class="btn btn-outline-danger btn-sm" data-action="delete">{{#str}} delete, filter_logiclab {{/str}}</button>
 {{/canEdit}}

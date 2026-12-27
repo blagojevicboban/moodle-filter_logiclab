@@ -9,9 +9,12 @@
   <p><strong>Live demo:</strong> <a href="https://demo.codelabedu.com/course/view.php?id=14" target="_blank" rel="noreferrer noopener">LogicLab English demo</a> | <a href="https://demo.codelabedu.com/course/view.php?id=15" target="_blank" rel="noreferrer noopener">LogicLab Serbian demo</a> (guest access, or log in as teacher / Demo-2026).</p>
 
   <hr>
-  <p><strong>What's New in 0.4.3</strong></p>
+  <p><strong>What's New in 0.5.0</strong></p>
   <ul>
-    <li><strong>Circuit visible when grading:</strong> The circuit is now fitted to the view when it is built inside a hidden area, such as the collapsed submission panel of the assignment grading page, where it used to appear tiny.</li>
+    <li><strong>DC circuit embed fix:</strong> Embedded DC circuits (<code>data-circuit</code>) are now validated with the DC validator instead of falling back to the default digital preset.</li>
+    <li><strong>Faster site-wide loading:</strong> Moved 8 heavy engine and UI modules to lazy loading, shrinking the global <code>first.js</code> footprint from 62 KB down to ~3 KB.</li>
+    <li><strong>True dark &amp; high-contrast themes:</strong> Replaced CSS filter inversion with native CSS variables so 0/1/X/Z, 7-segment and DC wire colours stay accurate.</li>
+    <li><strong>Compact toolbar, collapsible searchable palette &amp; mobile layout:</strong> Grouped Export/Import into a menu, made palette groups collapsible with search, and added responsive mobile styles.</li>
   </ul>
 
   <hr>
@@ -28,18 +31,19 @@
 
   <hr>
   <p><strong>The LogicLab plugins</strong></p>
-  <p>LogicLab has three plugins that work together. Install the filter first.</p>
+  <p>LogicLab has four plugins that work together. Install the filter first.</p>
   <ul>
     <li><strong>LogicLab Viewer (filter_logiclab):</strong> the simulator and 37 exercises. Runs in the browser; nothing to install on a server. (this plugin)</li>
     <li><strong>LogicLab for TinyMCE (tiny_logiclab):</strong> a TinyMCE button that inserts and edits circuits in pages, books, lessons and quiz text.</li>
     <li><strong>LogicLab circuit question type (qtype_logiclab):</strong> auto-graded digital and DC circuit questions; the PHP server recomputes the grade from the submitted circuit.</li>
+    <li><strong>LogicLab circuit submission (assignsubmission_logiclab):</strong> assignment submission plugin where students submit circuits and teachers test them interactively in the grader.</li>
   </ul>
 
   <hr>
   <p><strong>Requirements and privacy</strong></p>
   <ul>
     <li>Moodle 4.5 to 5.3, PHP 8.2 or newer. Everything runs in the browser.</li>
-    <li>The filter stores no personal data and calls no external service.</li>
+    <li>When used in a course, the filter stores students' working copies for Class view (<code>filter_logiclab_work</code>) and teachers' live broadcasts for Follow the teacher (<code>filter_logiclab_live</code>), with daily cleanup of old records. Implements the Moodle Privacy API for data export and deletion. No data is sent to external services.</li>
   </ul>
   <p>Source code and issues: <a href="https://github.com/blagojevicboban/moodle-filter_logiclab" target="_blank" rel="noreferrer noopener">github.com/blagojevicboban/moodle-filter_logiclab</a>. License: GPL v3 or later.</p>
 <p><strong>Learn more:</strong> <a href="https://codelabedu.com/logic-circuit-simulator-moodle" target="_blank" rel="noreferrer noopener">LogicLab for Moodle</a>, <a href="https://codelabedu.com/play-logiclab" target="_blank" rel="noreferrer noopener">LogicLab playground, no account needed</a>, <a href="https://codelabedu.com/packs" target="_blank" rel="noreferrer noopener">free question packs</a>.</p>

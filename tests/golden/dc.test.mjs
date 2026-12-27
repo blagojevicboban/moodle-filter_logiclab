@@ -26,7 +26,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runDcCase} from '../../amd/src/engine/dc.js';
+import {runDcCase} from '../../amd/src/engine/dc-lazy.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'golden-dc');
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();

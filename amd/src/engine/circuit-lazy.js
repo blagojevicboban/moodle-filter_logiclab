@@ -16,7 +16,7 @@
 /**
  * Circuit model: validation and structural measures (docs/SEMANTICS.md sections 7 and 8).
  *
- * @module     filter_logiclab/engine/circuit
+ * @module     filter_logiclab/engine/circuit-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -26,7 +26,7 @@ import {flatten, isHierarchical, icPins} from './flatten-lazy';
 import {MACRO_TYPES, macroError} from './macros-lazy';
 
 export const SCHEMA = 'logiclab-v1';
-export const LIMITS = {nodes: 500, wires: 1000, vectors: 256, steps: 10000, bytes: 65536};
+export const LIMITS = {nodes: 500, wires: 1000, vectors: 256, steps: 10000, bytes: 262144};
 
 /**
  * Structural validation; returns the first error found.

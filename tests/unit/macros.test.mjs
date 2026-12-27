@@ -25,7 +25,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Simulator} from '../../amd/src/engine/simulator-lazy.js';
-import {validate, analyse} from '../../amd/src/engine/circuit.js';
+import {validate, analyse} from '../../amd/src/engine/circuit-lazy.js';
 import {icPins} from '../../amd/src/engine/flatten-lazy.js';
 import {macroPins, macroDef} from '../../amd/src/engine/macros-lazy.js';
 

@@ -22,8 +22,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {autoLayout} from './layout';
-import {minimize} from '../engine/analyzer';
+import {autoLayout} from './layout-lazy';
+import {minimize} from '../engine/analyzer-lazy';
 import {toDefinition} from './icdef-lazy';
 import {icPins} from '../engine/flatten-lazy';
 

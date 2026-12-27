@@ -21,9 +21,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {validate, analyse} from './circuit';
+import {validate, analyse} from './circuit-lazy';
 import {Simulator} from './simulator-lazy';
-import {expressionTable} from './expression';
+import {expressionTable} from './expression-lazy';
 
 /**
  * Evaluate every combination of the listed inputs, each from power-up.

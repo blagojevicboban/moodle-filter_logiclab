@@ -75,8 +75,7 @@ const applyAll = (theme) => {
             return;
         }
         entry.root.dataset.labtheme = theme;
-        // The own themes turn the colours round with a filter, so Bootstrap must stay light inside the workspace.
-        entry.root.setAttribute('data-bs-theme', 'light');
+        entry.root.setAttribute('data-bs-theme', theme === 'vs' ? 'light' : 'dark');
         entry.paint(theme);
     });
 };
@@ -131,9 +130,10 @@ export const themeButton = ({root, label, names, className = 'btn btn-outline-se
             }
         }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-bs-theme']});
     }
-    root.dataset.labtheme = current || stored();
-    root.setAttribute('data-bs-theme', 'light');
-    entry.paint(current || stored());
+    const initial = current || stored();
+    root.dataset.labtheme = initial;
+    root.setAttribute('data-bs-theme', initial === 'vs' ? 'light' : 'dark');
+    entry.paint(initial);
     button.addEventListener('click', () => {
         const next = THEMES[(THEMES.indexOf(current || stored()) + 1) % THEMES.length];
         try {

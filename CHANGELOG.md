@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 - 2026-12-27
+
+- Fix: embedded DC circuits (`data-circuit`) are now validated with `validateDc` instead of failing digital `validate()` and falling back to the default preset.
+- Faster site-wide loading: converted 8 heavy engine and UI modules (`workspace`, `dc`, `dcroute`, `analyzer`, `circuit`, `expression`, `layout`, `history`) to `-lazy` modules loaded on demand via dynamic `import()`, cutting `filter_logiclab` in `first.js` from 62.4 KB down to 6.2 KB.
+- True dark and high-contrast themes using native CSS variables (`color-scheme: dark`) instead of `filter: invert(...)`, preserving 0/1/X/Z, 7-segment and DC wire colours.
+- Compact toolbar with grouped Export/Import menu, collapsible searchable component palette, and `@media (max-width: 768px)` responsive mobile styles.
+- Component rotation (`0°/90°/180°/270°` with `R`/`Shift+R` shortcut and inspector button, keeping text labels upright) and interactive manual wire waypoints (drag handles to bend a wire, double-click or click Auto-route to reset).
+- Extracted `ui/inspector-lazy.js` and `ui/analysis-lazy.js` from `ui/workspace-lazy.js` for cleaner modular architecture.
+- Deduplicated `js_call_amd` per `$PAGE` in `text_filter::filter()` using `WeakMap`.
+- Added PHPUnit tests for Privacy API, external web services (`save_work`, `get_my_work`, `get_class_work`, `live`) and `cleanup_work`, plus updated Privacy section and plugin family list in `description.html`.
+
 ## 0.4.3 - 2026-12-22
 
 - The circuit is now fitted to the view when it is built inside a hidden area, such as the collapsed submission panel of the assignment grading page, where it used to appear tiny.

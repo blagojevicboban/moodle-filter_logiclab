@@ -24,28 +24,27 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {Workspace} from './ui/workspace';
 import {load} from './ui/langload';
-import {validate} from './engine/circuit';
-import {autoLayout} from './ui/layout';
-import {attach} from './classlive-lazy';
 
 /**
  * Circuit given in the data-circuit attribute, or null when missing or invalid.
  *
  * @param {Element} node container
+ * @param {object} helpers validate, isDcCircuit, validateDc, autoLayout
  * @returns {object|null}
  */
-function embeddedCircuit(node) {
+function embeddedCircuit(node, helpers) {
     if (!node.dataset.circuit) {
         return null;
     }
     try {
         const circuit = JSON.parse(node.dataset.circuit);
-        if (validate(circuit) !== null) {
+        const error = helpers.isDcCircuit(circuit) ? helpers.validateDc(circuit) : helpers.validate(circuit);
+        if (error !== null) {
             return null;
         }
-        return circuit.nodes.every((n) => Number.isInteger(n.x) && Number.isInteger(n.y)) ? circuit : autoLayout(circuit);
+        return circuit.nodes.every((n) => Number.isInteger(n.x) && Number.isInteger(n.y))
+            ? circuit : helpers.autoLayout(circuit);
     } catch (e) {
         return null;
     }
@@ -54,12 +53,13 @@ function embeddedCircuit(node) {
 /**
  * What the class view and follow the teacher need of one circuit (see classlive.js).
  *
- * @param {Workspace} workspace
+ * @param {object} Workspace constructor
+ * @param {object} workspace instance
  * @param {boolean} editable
  * @param {object} options the options the workspace was made with
  * @returns {object} the adapter
  */
-function adapterFor(workspace, editable, options) {
+function adapterFor(Workspace, workspace, editable, options) {
     const listeners = [];
     let last = JSON.stringify(workspace.getCircuit());
     const adapter = {
@@ -91,22 +91,34 @@ function adapterFor(workspace, editable, options) {
  * @param {object} [work] the class view and follow the teacher: {contextid, share, view, broadcast, follow}
  */
 export async function init(work = {}) {
-    await load();
-    document.querySelectorAll('[data-logiclab]:not([data-logiclab-mounted])').forEach((node) => {
+    const nodes = Array.from(document.querySelectorAll('[data-logiclab]:not([data-logiclab-mounted])'));
+    if (!nodes.length) {
+        return;
+    }
+    const [, {Workspace}, {validate}, {isDcCircuit, validateDc}, {autoLayout}, {attach}] = await Promise.all([
+        load(),
+        import('./ui/workspace-lazy'),
+        import('./engine/circuit-lazy'),
+        import('./engine/dc-lazy'),
+        import('./ui/layout-lazy'),
+        import('./classlive-lazy'),
+    ]);
+    const helpers = {validate, isDcCircuit, validateDc, autoLayout};
+    nodes.forEach((node) => {
         node.setAttribute('data-logiclab-mounted', '1');
         const readonly = node.dataset.mode === 'readonly';
-        const circuit = embeddedCircuit(node);
+        const circuit = embeddedCircuit(node, helpers);
         const options = {
             circuit,
             preset: node.dataset.preset,
             editable: !readonly,
             analyzer: node.dataset.analyzer !== '0',
-            showPresets: node.dataset.presets !== '0' && !node.dataset.circuit,
+            showPresets: node.dataset.presets === '1' || (node.dataset.presets !== '0' && !node.dataset.circuit),
         };
         const workspace = new Workspace(node, options);
         // An exercise (a circuit or a fixed preset) gets the class view and follow the teacher.
         if (work && work.contextid && (circuit || node.dataset.preset)) {
-            workspace.ready.then(() => attach({adapter: adapterFor(workspace, !readonly, options), work}))
+            workspace.ready.then(() => attach({adapter: adapterFor(Workspace, workspace, !readonly, options), work}))
                 .catch(() => null);
         }
     });

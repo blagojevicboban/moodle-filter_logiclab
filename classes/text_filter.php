@@ -32,6 +32,9 @@ namespace filter_logiclab;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class text_filter extends \core_filters\text_filter {
+    /** @var \WeakMap|null Pages where viewer::init has already been scheduled. */
+    private static ?\WeakMap $initialised = null;
+
     /**
      * Load the LogicLab viewer AMD module when the text contains an embedded circuit.
      *
@@ -44,6 +47,13 @@ class text_filter extends \core_filters\text_filter {
         if (!is_string($text) || strpos($text, 'data-logiclab') === false) {
             return $text;
         }
+        if (self::$initialised === null) {
+            self::$initialised = new \WeakMap();
+        }
+        if (isset(self::$initialised[$PAGE])) {
+            return $text;
+        }
+        self::$initialised[$PAGE] = true;
         // The class view and follow the teacher: students keep their copies, teachers see the class and broadcast.
         $context = $PAGE->context;
         $work = ['contextid' => $context->id, 'share' => false, 'view' => false, 'broadcast' => false, 'follow' => false];

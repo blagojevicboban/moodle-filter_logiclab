@@ -17,13 +17,13 @@
  * Teaching analyzer: truth table of a combinational circuit and Boolean expressions (canonical SOP / POS and a
  * minimal SOP found with Quine-McCluskey).
  *
- * @module     filter_logiclab/engine/analyzer
+ * @module     filter_logiclab/engine/analyzer-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import {SEQUENTIAL} from './gates-lazy';
-import {validate, analyse} from './circuit';
+import {validate, analyse} from './circuit-lazy';
 import {runCase} from './runner-lazy';
 import {flatten} from './flatten-lazy';
 

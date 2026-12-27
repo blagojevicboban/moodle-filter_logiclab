@@ -16,7 +16,7 @@
 /**
  * LogicLab DC mode: validation and Modified Nodal Analysis (MNA) solver (docs/DC_SEMANTICS.md).
  *
- * @module     filter_logiclab/engine/dc
+ * @module     filter_logiclab/engine/dc-lazy
  * @copyright  2026 Boban Blagojević
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
