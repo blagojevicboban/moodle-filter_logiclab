@@ -249,7 +249,8 @@
     stroke-width: 2;
 }
 
-.logiclab-ic-name {
+.logiclab-toolbar .logiclab-ic-name {
+    flex: 0 0 9rem;
     width: 9rem;
 }
 

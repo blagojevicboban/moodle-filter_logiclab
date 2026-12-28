@@ -62,6 +62,14 @@ final class external_test extends \advanced_testcase {
         $this->assertCount(1, $class['copies']);
         $this->assertSame((int) $student->id, (int) $class['copies'][0]['userid']);
 
+        // The answer has the shape the web service promises, with the students who have not started.
+        $other = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $class = \core_external\external_api::clean_returnvalue(
+            get_class_work::execute_returns(),
+            get_class_work::execute($context->id, 'p01_basic_gates')
+        );
+        $this->assertSame([(int) $other->id], array_column($class['notstarted'], 'userid'));
+
         // Clearing the state removes the student's copy.
         $this->setUser($student);
         $cleared = save_work::execute($context->id, 'p01_basic_gates', '');

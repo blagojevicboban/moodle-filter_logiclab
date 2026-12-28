@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 - 2026-12-28
+
+- Fixed: the class view shows the copies of the students again (it always said that they could not be loaded) and lists the students who have not started. With separate groups the limit of the copies applies to the teacher's own students.
+- Fixed: two integrated circuits saved under names in Cyrillic no longer overwrite each other.
+- Fit to view covers the wires that are routed around the components; in nine exercises the top wire was cut off.
+- The field for the name of an integrated circuit no longer takes a whole row of the toolbar.
+
 ## 0.5.0 - 2026-12-27
 
 - Fix: embedded DC circuits (`data-circuit`) are now validated with `validateDc` instead of failing digital `validate()` and falling back to the default preset.

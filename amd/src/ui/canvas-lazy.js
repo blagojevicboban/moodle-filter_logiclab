@@ -236,6 +236,15 @@ export class Canvas {
             x2 = Math.max(x2, n.x + w);
             y2 = Math.max(y2, n.y + h);
         });
+        // A wire may be routed around the components, outside of their area.
+        const wires = this.layer.querySelector('.logiclab-wires');
+        const box = wires ? wires.getBBox() : null;
+        if (box && (box.width || box.height)) {
+            x1 = Math.min(x1, box.x);
+            y1 = Math.min(y1, box.y);
+            x2 = Math.max(x2, box.x + box.width);
+            y2 = Math.max(y2, box.y + box.height);
+        }
         const rect = this.svg.getBoundingClientRect();
         if (!rect.width || !rect.height) {
             this.fitWhenVisible();

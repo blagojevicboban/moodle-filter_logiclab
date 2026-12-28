@@ -76,11 +76,21 @@ export function saveUserIc(key, def) {
 }
 
 /**
- * Key for a user's IC name.
+ * Key for a user's IC name. Letters outside a-z (Cyrillic, accents) would be lost, so such names also get a hash:
+ * two different names must never share a key.
  *
  * @param {string} name name typed by the user
  * @returns {string}
  */
 export function keyOf(name) {
-    return 'u_' + (name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'ic');
+    const lower = name.toLowerCase();
+    const key = 'u_' + (lower.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'ic');
+    if (!/[^ -~]/.test(lower) && key !== 'u_ic') {
+        return key;
+    }
+    let hash = 7;
+    for (const char of lower) {
+        hash = (hash * 31 + char.codePointAt(0)) % 4294967296;
+    }
+    return key + '_' + hash.toString(36);
 }
