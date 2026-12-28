@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 - 2026-12-28
+
+- On a phone the palette is closed at first and opens with the button Components, so the circuit is closer to the top.
+- The message about a file that cannot be imported explains the problem in words instead of an internal code.
+
 ## 0.5.1 - 2026-12-28
 
 - Fixed: the class view shows the copies of the students again (it always said that they could not be loaded) and lists the students who have not started. With separate groups the limit of the copies applies to the teacher's own students.

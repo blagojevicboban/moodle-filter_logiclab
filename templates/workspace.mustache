@@ -87,6 +87,8 @@
     <div class="logiclab-body">
         {{#editable}}
         <div class="logiclab-palette" data-region="palette" role="group" aria-label="{{#str}} palette, filter_logiclab {{/str}}">
+            <button type="button" class="btn btn-secondary btn-sm logiclab-palette-toggle" data-action="palette-toggle"
+                aria-expanded="false">{{#str}} palette, filter_logiclab {{/str}}</button>
             <input type="search" class="form-control form-control-sm logiclab-palette-search" data-action="palette-search"
                 aria-label="{{#str}} palette_search, filter_logiclab {{/str}}" placeholder="{{#str}} palette_search, filter_logiclab {{/str}}">
             {{#groups}}

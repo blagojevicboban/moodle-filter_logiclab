@@ -45,6 +45,10 @@
     overflow-y: auto;
 }
 
+.logiclab-palette .logiclab-palette-toggle {
+    display: none;
+}
+
 .logiclab-palette-search {
     width: 100%;
     margin-bottom: 0.15rem;
@@ -653,6 +657,23 @@ html.logiclab-noscroll body {
 
     .logiclab-palette {
         max-height: 16rem;
+    }
+
+    .logiclab-palette .logiclab-palette-toggle {
+        display: block;
+        flex-shrink: 0;
+    }
+
+    .logiclab-palette .logiclab-palette-toggle::after {
+        content: " \25BE";
+    }
+
+    .logiclab-palette-open .logiclab-palette-toggle::after {
+        content: " \25B4";
+    }
+
+    .logiclab-palette:not(.logiclab-palette-open) > :not(.logiclab-palette-toggle) {
+        display: none;
     }
 
     .logiclab-toolbar button,

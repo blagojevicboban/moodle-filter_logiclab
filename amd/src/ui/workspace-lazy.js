@@ -891,7 +891,7 @@ export class Workspace {
             const circuit = JSON.parse(await file.text());
             const error = isDcCircuit(circuit) ? validateDc(circuit) : validate(circuit);
             if (error) {
-                this.regions.status.textContent = t('status_import_error', error);
+                this.regions.status.textContent = t('status_import_error', t('circuit_' + error));
                 return;
             }
             circuit.nodes.forEach((n, i) => {
@@ -903,7 +903,7 @@ export class Workspace {
             this.load(circuit);
             this.regions.status.textContent = t('status_imported');
         } catch (e) {
-            this.regions.status.textContent = t('status_import_error', 'JSON');
+            this.regions.status.textContent = t('status_import_error', t('circuit_json'));
         }
     }
 
@@ -939,6 +939,7 @@ export class Workspace {
             'export-png': () => downloadPng(this.canvas.svg, 'logiclab-circuit').catch(Notification.exception),
             'export-verilog': () => download(new Blob([toVerilog(this.circuit)], {type: 'text/plain'}), 'logiclab-circuit.v'),
             'import': () => this.root.querySelector('[data-action="import-file"]').click(),
+            'palette-toggle': () => this.togglePalette(button),
             'add': () => this.addNode(button.dataset.type),
             'add-ic': () => this.addIc(button.dataset.ic),
             'save-ic': () => this.saveIc(),
@@ -954,6 +955,16 @@ export class Workspace {
                 menu.open = false;
             }
         }
+    }
+
+    /**
+     * Open or close the palette. Only narrow screens show the button and hide a closed palette (styles.css).
+     *
+     * @param {HTMLElement} button the button above the palette
+     */
+    togglePalette(button) {
+        const open = button.closest('[data-region="palette"]').classList.toggle('logiclab-palette-open');
+        button.setAttribute('aria-expanded', String(open));
     }
 
     /**

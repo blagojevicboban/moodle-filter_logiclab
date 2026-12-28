@@ -73,3 +73,12 @@ test('every {{#str}} key used in a template exists and has no variable part', ()
         }
     }
 });
+
+test('every error code of the two validators has a text for the import message', () => {
+    for (const file of ['circuit-lazy.js', 'dc-lazy.js']) {
+        const code = fs.readFileSync(path.join(root, 'amd', 'src', 'engine', file), 'utf8');
+        for (const m of code.matchAll(/return '([a-z_]+)';/g)) {
+            assert.ok(STR['circuit_' + m[1]], file + ': no text for ' + m[1]);
+        }
+    }
+});
