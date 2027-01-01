@@ -86,11 +86,67 @@ function adapterFor(Workspace, workspace, editable, options) {
 }
 
 /**
+ * Plain-text statement before a LogicLab embed.
+ *
+ * @param {Element} node
+ * @returns {string}
+ */
+function taskOf(node) {
+    const before = node.previousElementSibling;
+    return before && /^(P|H[1-6]|DIV)$/.test(before.tagName) && !before.querySelector('[data-logiclab]')
+        ? before.textContent.trim().slice(0, 1500) : '';
+}
+
+/**
+ * Mount the optional Lab Tutor character (local_labtutor) beside an editable LogicLab simulator.
+ *
+ * @param {Element} node
+ * @param {object} workspace
+ * @param {boolean} readonly
+ * @param {?object} tutor
+ */
+async function addTutor(node, workspace, readonly, tutor) {
+    if (!tutor || readonly || !workspace || !workspace.root) {
+        return;
+    }
+    const task = taskOf(node);
+    try {
+        const {mount: mountTutor} = await import('local_labtutor/avatar');
+        await mountTutor(workspace.root, {
+            contextid: tutor.contextid,
+            kind: 'logiclab',
+            name: tutor.name,
+            ai: tutor.ai,
+            openquiz: tutor.openquiz || '',
+            speech: Boolean(tutor.speech),
+            speechlang: tutor.speechlang || '',
+            lang: () => 'Digital Logic / DC',
+            getTask: () => task,
+            getWork: () => {
+                try {
+                    return JSON.stringify(workspace.getCircuit()).slice(0, 5000);
+                } catch (e) {
+                    return '';
+                }
+            },
+            getProblem: () => {
+                const el = workspace.root.querySelector('.alert-danger, .logiclab-error, .logiclab-status');
+                return el ? el.textContent.trim().slice(0, 1000) : '';
+            },
+            getOutcome: () => (workspace.root.querySelector('.alert-danger, .logiclab-error') ? 'error' : ''),
+        });
+    } catch (e) {
+        // Optional companion plugin: without local_labtutor the simulator works as before.
+    }
+}
+
+/**
  * Mount all unmounted LogicLab widgets of the page.
  *
  * @param {object} [work] the class view and follow the teacher: {contextid, share, view, broadcast, follow}
+ * @param {?object} [tutor] Lab Tutor config (local_labtutor), null when off
  */
-export async function init(work = {}) {
+export async function init(work = {}, tutor = null) {
     const nodes = Array.from(document.querySelectorAll('[data-logiclab]:not([data-logiclab-mounted])'));
     if (!nodes.length) {
         return;
@@ -116,6 +172,7 @@ export async function init(work = {}) {
             showPresets: node.dataset.presets === '1' || (node.dataset.presets !== '0' && !node.dataset.circuit),
         };
         const workspace = new Workspace(node, options);
+        workspace.ready.then(() => addTutor(node, workspace, readonly, tutor)).catch(() => null);
         // An exercise (a circuit or a fixed preset) gets the class view and follow the teacher.
         if (work && work.contextid && (circuit || node.dataset.preset)) {
             workspace.ready.then(() => attach({adapter: adapterFor(Workspace, workspace, !readonly, options), work}))
