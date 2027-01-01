@@ -148,7 +148,7 @@ $string['preset_p13_mux_4to1_desc'] = 'S1 et S0 choisissent laquelle de D0 à D3
 $string['preset_p13_mux_4to1_title'] = 'Multiplexeur 4:1';
 $string['preset_p14_decoder_2to4_desc'] = 'Exactement une sortie de Y0 à Y3 vaut 1 pour l\'adresse A1A0, mais uniquement tant que EN vaut 1.';
 $string['preset_p14_decoder_2to4_title'] = 'Décodeur 2 vers 4 avec validation';
-$string['preset_p15_bcd_7seg_desc'] = 'Réglez un chiffre BCD de 0 à 9 avec les quatre interrupteurs et l\'afficheur l\'indique. La logique est minimisée ; 10 à 15 sont indifférents.';
+$string['preset_p15_bcd_7seg_desc'] = 'Réglez un chiffre BCD de 0 à 9 avec les quatre interrupteurs et l’afficheur le montre. La logique a été minimisée à partir de la table de vérité ; les codes 10 à 15 sont indifférents.';
 $string['preset_p15_bcd_7seg_title'] = 'BCD vers sept segments';
 $string['preset_p16_majority_desc'] = 'La sortie vaut 1 lorsqu\'au moins deux des trois entrées valent 1.';
 $string['preset_p16_majority_title'] = 'Vote majoritaire';
@@ -184,7 +184,7 @@ $string['preset_p31_alu_desc'] = 'Un bloc qui additionne, soustrait, fait AND, O
 $string['preset_p31_alu_title'] = 'UAL quatre bits';
 $string['preset_p32_ram_desc'] = 'Réglez l\'adresse ADDR et la donnée DIN, activez WE et lancez l\'horloge : le mot est mémorisé. Relisez-le immédiatement sur DOUT. Tous les mots démarrent à 0.';
 $string['preset_p32_ram_title'] = 'Mémoire de quatre mots';
-$string['preset_p33_rom_display_desc'] = 'La ROM stocke le motif de segments de chaque chiffre. Cliquez D pour compter de 0 à 9 ; les mots se trouvent dans les propriétés de la ROM.';
+$string['preset_p33_rom_display_desc'] = 'La ROM contient le motif de segments de chaque chiffre. Cliquez sur D pour compter de 0 à 9 et l’afficheur montre le chiffre ; les mots sont dans les propriétés de la ROM.';
 $string['preset_p33_rom_display_title'] = 'ROM pilotant un afficheur sept segments';
 $string['preset_p34_dc_ohms_law_desc'] = 'Une source de 5 V alimente une résistance de 1 kΩ. Modifiez tension ou résistance et vérifiez I = V / R sur l\'ampèremètre et le voltmètre.';
 $string['preset_p34_dc_ohms_law_title'] = 'CC : Loi d\'Ohm';

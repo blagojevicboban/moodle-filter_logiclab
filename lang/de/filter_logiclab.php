@@ -184,7 +184,7 @@ $string['preset_p31_alu_desc'] = 'Ein Block, der addiert, subtrahiert, AND, OR, 
 $string['preset_p31_alu_title'] = '4-Bit-ALU';
 $string['preset_p32_ram_desc'] = 'Stellen Sie Adresse ADDR und Daten DIN ein, aktivieren Sie WE und drücken Sie den Takt: Das Wort wird gespeichert. Lesen Sie es an DOUT sofort wieder aus. Alle Wörter starten bei 0.';
 $string['preset_p32_ram_title'] = 'Speicher mit vier Wörtern';
-$string['preset_p33_rom_display_desc'] = 'Das ROM speichert das Segmentmuster jeder Ziffer. Klicken Sie D zum Zählen von 0 bis 9; die Wörter stehen in den ROM-Eigenschaften.';
+$string['preset_p33_rom_display_desc'] = 'Das ROM enthält das Segmentmuster jeder Ziffer. Klicken Sie auf D, um von 0 bis 9 zu zählen; die Anzeige zeigt die Ziffer. Die Wörter stehen in den Eigenschaften des ROM.';
 $string['preset_p33_rom_display_title'] = 'ROM zur Ansteuerung einer Siebensegmentanzeige';
 $string['preset_p34_dc_ohms_law_desc'] = 'Eine 5-V-Quelle speist einen 1-kΩ-Widerstand. Ändern Sie Spannung oder Widerstand und prüfen Sie I = V / R an Amperemeter und Voltmeter.';
 $string['preset_p34_dc_ohms_law_title'] = 'DC: Ohmsches Gesetz';
