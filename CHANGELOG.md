@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2027-01-01
+
+- Optional Lab Tutor: with the plugin `local_labtutor` installed and switched on, a tutor character beside an exercise gives three levels of hints, never the solution. Without that plugin nothing changes.
+
 ## 0.5.2 - 2026-12-28
 
 - On a phone the palette is closed at first and opens with the button Components, so the circuit is closer to the top.
